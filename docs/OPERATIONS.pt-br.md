@@ -52,7 +52,7 @@ make validate    # apenas validação do catálogo
 make catalog-inspect CATALOG_TARGET=example.com
 make catalog-audit
 make sync        # grava site/static/data/state.json
-make preview     # compila o Hugo e serve em http://localhost:8000
+make preview     # compila o Hugo e serve em http://localhost:18742
 make test        # race + shuffle
 make coverage    # cobertura total
 make check       # fmt, vet, lint, test, coverage
@@ -64,7 +64,7 @@ O ambiente completo está em [DEVELOPMENT.pt-br.md](DEVELOPMENT.pt-br.md). Sem `
 go run ./cmd/seraph validate --catalog catalog/packs
 go run ./cmd/seraph sync --catalog catalog/packs
 docker compose run --rm --no-deps site hugo --minify --gc
-python3 -m http.server -d site/public 8000
+python3 -m http.server -d site/public 18742
 ```
 
 ## Contêiner e implantação interna

@@ -20,7 +20,7 @@ CATALOG_OPTIONS=$(if $(CATALOG_OFFICIAL_URL),--official-url "$(CATALOG_OFFICIAL_
 DOCKER_COMPOSE?=docker compose
 DEV_INTERVAL?=60
 SITE_PORT?=1314
-PREVIEW_PORT?=8000
+PREVIEW_PORT?=18742
 PREVIEW_DIR?=.preview
 PREVIEW_LOG?=$(PREVIEW_DIR)/server.log
 PREVIEW_PID?=$(PREVIEW_DIR)/server.pid
@@ -184,7 +184,7 @@ docker-push: docker-build
 site-build:
 	$(DEV_ENV) $(DOCKER_COMPOSE) run --rm --no-deps site hugo --minify --gc --cleanDestinationDir
 
-## preview: Build the site and serve it in the background on http://localhost:8000
+## preview: Build the site and serve it in the background on http://localhost:18742
 preview: site-build
 	@mkdir -p "$(PREVIEW_DIR)"
 	@if [ -f "$(PREVIEW_PID)" ] && kill -0 "$$(cat "$(PREVIEW_PID)")" 2>/dev/null; then \

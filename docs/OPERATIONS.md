@@ -50,7 +50,7 @@ make validate    # catalog validation only
 make catalog-inspect CATALOG_TARGET=example.com
 make catalog-audit
 make sync        # write site/static/data/state.json
-make preview     # build the Hugo site, serve http://localhost:8000
+make preview     # build the Hugo site, serve http://localhost:18742
 make test        # race + shuffle
 make coverage    # total coverage
 make check       # fmt, vet, lint, test, coverage
@@ -62,7 +62,7 @@ The full stack is documented in [DEVELOPMENT.md](DEVELOPMENT.md). Without `make`
 go run ./cmd/seraph validate --catalog catalog/packs
 go run ./cmd/seraph sync --catalog catalog/packs
 docker compose run --rm --no-deps site hugo --minify --gc
-python3 -m http.server -d site/public 8000
+python3 -m http.server -d site/public 18742
 ```
 
 ## Container and internal deployment

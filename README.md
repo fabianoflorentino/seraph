@@ -105,13 +105,13 @@ make validate   # check the catalog, no network
 make catalog-inspect CATALOG_TARGET=example.com
 make catalog-audit
 make sync       # write site/static/data/state.json
-make preview    # build and serve in the background on http://localhost:8000
+make preview    # build and serve in the background on http://localhost:18742
 make preview/logs   # follow requests and errors
 make preview/stop   # stop the preview server
 ```
 
 `make preview` returns immediately. Logs go to `.preview/server.log`; override the
-port with `make preview PREVIEW_PORT=8080`.
+port with `make preview PREVIEW_PORT=19000`.
 
 Prefer plain Go for the CLI?
 
@@ -119,7 +119,7 @@ Prefer plain Go for the CLI?
 go run ./cmd/seraph validate --catalog catalog/packs
 go run ./cmd/seraph sync --catalog catalog/packs
 make site-build
-python3 -m http.server -d site/public 8000
+python3 -m http.server -d site/public 18742
 ```
 
 ## CLI

@@ -28,6 +28,11 @@ snapshot em `/data/state.json` com `Cache-Control: no-store`.
 
 Pare tudo com `make dev/down`.
 
+Se o CLI do Docker aponta para um contexto remoto (por exemplo `homeserver`), os
+bind mounts resolvem no daemon remoto e `./site` aparece vazio, então o Hugo não
+acha o `hugo.toml`. Rode no daemon local com `DOCKER_CONTEXT=default make dev/up`,
+ou troque uma vez com `docker context use default`.
+
 ## O que roda
 
 | Serviço     | Imagem                       | Porta       | Papel                                                       |
@@ -95,7 +100,7 @@ make preview/stop    # para o servidor
 ```
 
 `make preview` retorna imediatamente e grava em `.preview/server.log`. Use outra
-porta com `PREVIEW_PORT=8080 make preview`.
+porta com `PREVIEW_PORT=19000 make preview`.
 
 `make site-build` usa a mesma imagem Hugo da CI, então erros de template
 aparecem localmente.
@@ -115,6 +120,7 @@ são ignorados pelo git.
 | Sintoma                              | Correção                                                         |
 | ------------------------------------ | ---------------------------------------------------------------- |
 | `Bind for 0.0.0.0:1314 failed`       | Outro processo usa a porta; `make dev/up SITE_PORT=1414`.        |
+| Hugo não acha o config / `/src` vazio | O Docker usa um contexto remoto; rode com `DOCKER_CONTEXT=default`. |
 | Snapshot não muda                    | `make dev/logs`; verifique erros de validação do catálogo.       |
 | `create output dir ... permission denied` | Use os alvos do Makefile para passar UID/GID ao Compose.    |
 | Mudanças em Go são ignoradas         | `make dev/rebuild`.                                              |
