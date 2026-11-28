@@ -58,6 +58,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cloudflare Worker dispatcher for scheduled GitHub Actions runs.
 - CI pipeline with lint, tests, coverage gate, build, and vulnerability scan.
 - Project tooling: Makefile, lefthook, golangci-lint, and Dependabot.
+- Official incident details on degraded and outage cards: an alert icon shows
+  the summary, affected components, and duration in a tooltip on hover and
+  expands the card inline on click.
+- Active-incident banner with per-service chips and a one-click attention
+  filter.
+- Deep links per service (`#slug`) with a copy-link action and card highlight.
+- Incident panels link to the official incident, show a localized impact badge,
+  and distinguish scheduled maintenance from incidents.
+- "Changed since last visit" badge and filter, backed by `localStorage`.
+- Expanded incident cards persist across refreshes, and status changes are
+  announced through an `aria-live` region.
+- `/` focuses search, `Esc` clears it, and the header shows a refresh countdown
+  that pauses when the tab is hidden.
 
 ### Changed
 

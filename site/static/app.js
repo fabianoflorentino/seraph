@@ -12,6 +12,8 @@
     activeCollection: "seraph.collection.v1",
     view: "seraph.view.v1",
     collapsed: "seraph.collapsed.v1",
+    statuses: "seraph.statuses.v1",
+    expanded: "seraph.expanded.v1",
   };
   const CATEGORY_ORDER = [
     "banking",
@@ -48,6 +50,13 @@
     visibleCategories: [],
     snapshot: null,
     timer: null,
+    baseline: {},
+    changed: new Set(),
+    expanded: new Set(),
+    lastStatuses: {},
+    countdownTimer: null,
+    nextRefreshAt: 0,
+    pendingHash: false,
   };
 
   const els = {
@@ -59,6 +68,9 @@
     segmented: document.querySelector(".segmented"),
     summary: document.getElementById("summary"),
     overview: document.getElementById("overview"),
+    incidentsBanner: document.getElementById("incidents-banner"),
+    countdown: document.getElementById("refresh-countdown"),
+    statusLive: document.getElementById("status-live"),
     availability: document.getElementById("availability"),
     availabilityList: document.getElementById("availability-list"),
     updated: document.getElementById("updated"),
@@ -179,6 +191,44 @@
 
   function saveCollapsed() {
     writeStore(STORAGE.collapsed, JSON.stringify([...state.collapsed]));
+  }
+
+  function loadStatuses() {
+    try {
+      const parsed = JSON.parse(readStore(STORAGE.statuses) || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return {};
+      }
+
+      const statuses = {};
+
+      for (const [slug, status] of Object.entries(parsed)) {
+        if (SLUG_PATTERN.test(slug) && typeof status === "string") {
+          statuses[slug] = status;
+        }
+      }
+
+      return statuses;
+    } catch {
+      return {};
+    }
+  }
+
+  function saveStatuses(statuses) {
+    writeStore(STORAGE.statuses, JSON.stringify(statuses));
+  }
+
+  function loadExpanded() {
+    try {
+      const parsed = JSON.parse(readStore(STORAGE.expanded) || "[]");
+      return new Set(Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveExpanded() {
+    writeStore(STORAGE.expanded, JSON.stringify([...state.expanded]));
   }
 
   function saveFavorites() {
@@ -554,6 +604,10 @@
   }
 
   function matchesStatus(service, filter) {
+    if (filter === "changed") {
+      return state.changed.has(service.slug);
+    }
+
     if (filter === "operational") {
       return service.status === "operational";
     }
@@ -640,10 +694,601 @@
     }
   }
 
+  function formatDuration(value) {
+    if (!value) {
+      return "";
+    }
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return "";
+    }
+
+    const minutes = Math.max(1, Math.floor((Date.now() - date.getTime()) / 60_000));
+    if (minutes < 60) {
+      return t("durationMinutes", { count: minutes });
+    }
+
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      return t("durationHours", { count: hours });
+    }
+
+    return t("durationDays", { count: Math.floor(hours / 24) });
+  }
+
+  function formatIncidentComponents(incident) {
+    const names = Array.isArray(incident.components) ? incident.components : [];
+    if (names.length === 0) {
+      return "";
+    }
+
+    const limit = 3;
+    const shown = names.slice(0, limit).join(", ");
+    if (names.length <= limit) {
+      return shown;
+    }
+
+    return `${shown} ${t("incidentMore", { count: names.length - limit })}`;
+  }
+
+  let incidentBubble = null;
+
+  function incidentMetaText(incident) {
+    const parts = [];
+
+    const components = formatIncidentComponents(incident);
+    if (components) {
+      parts.push(t("incidentAffected", { components }));
+    }
+
+    const duration = formatDuration(incident.started_at);
+    if (duration) {
+      parts.push(t("incidentFor", { duration }));
+    }
+
+    if (incident.ends_at) {
+      parts.push(t("incidentUntil", { time: formatTime(incident.ends_at) }));
+    }
+
+    return parts.join(" · ");
+  }
+
+  function incidentTooltip(incident) {
+    if (!incidentBubble) {
+      incidentBubble = document.createElement("div");
+      incidentBubble.className = "incident-tooltip";
+      incidentBubble.id = "incident-tooltip";
+      incidentBubble.setAttribute("role", "tooltip");
+      incidentBubble.hidden = true;
+      document.body.append(incidentBubble);
+
+      const hide = () => hideIncidentTooltip();
+      window.addEventListener("scroll", hide, { passive: true });
+      window.addEventListener("resize", hide);
+    }
+
+    incidentBubble.replaceChildren();
+
+    if (incident.summary) {
+      const summary = document.createElement("strong");
+      summary.className = "incident-tooltip-summary";
+      summary.textContent = incident.summary;
+      incidentBubble.append(summary);
+    }
+
+    const meta = incidentMetaText(incident);
+    if (meta) {
+      const line = document.createElement("span");
+      line.className = "incident-tooltip-meta";
+      line.textContent = meta;
+      incidentBubble.append(line);
+    }
+
+    return incidentBubble;
+  }
+
+  function showIncidentTooltip(anchor, incident) {
+    const tooltip = incidentTooltip(incident);
+    tooltip.hidden = false;
+
+    const anchorRect = anchor.getBoundingClientRect();
+    const rect = tooltip.getBoundingClientRect();
+    const margin = 8;
+
+    let left = anchorRect.left + anchorRect.width / 2 - rect.width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - rect.width - margin));
+
+    let top = anchorRect.top - rect.height - margin;
+    if (top < margin) {
+      top = anchorRect.bottom + margin;
+    }
+
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+
+    tooltip.getAnimations().forEach((animation) => animation.cancel());
+
+    if (!prefersReducedMotion && typeof tooltip.animate === "function") {
+      tooltip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" });
+    }
+  }
+
+  function hideIncidentTooltip() {
+    const tooltip = incidentBubble;
+    if (!tooltip || tooltip.hidden) {
+      return;
+    }
+
+    if (prefersReducedMotion || typeof tooltip.animate !== "function") {
+      tooltip.hidden = true;
+
+      return;
+    }
+
+    tooltip.getAnimations().forEach((animation) => animation.cancel());
+
+    const animation = tooltip.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 120, easing: "ease-out" },
+    );
+
+    animation.onfinish = () => {
+      tooltip.hidden = true;
+    };
+  }
+
+  function setIncidentPanel(panel, toggle, expand) {
+    toggle.setAttribute("aria-expanded", String(expand));
+
+    if (prefersReducedMotion || typeof panel.animate !== "function") {
+      panel.hidden = !expand;
+      return;
+    }
+
+    const current = panel.hidden ? 0 : panel.getBoundingClientRect().height;
+
+    panel.getAnimations().forEach((animation) => animation.cancel());
+    panel.style.overflow = "hidden";
+
+    if (expand) {
+      panel.hidden = false;
+
+      const target = panel.scrollHeight;
+      const animation = panel.animate(
+        [
+          { height: `${current}px`, opacity: current === 0 ? 0 : 1, transform: "translateY(-4px)" },
+          { height: `${target}px`, opacity: 1, transform: "translateY(0)" },
+        ],
+        { duration: 240, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+      );
+
+      animation.onfinish = () => {
+        panel.style.height = "";
+        panel.style.overflow = "";
+      };
+
+      return;
+    }
+
+    const animation = panel.animate(
+      [
+        { height: `${current}px`, opacity: 1, transform: "translateY(0)" },
+        { height: "0px", opacity: 0, transform: "translateY(-4px)" },
+      ],
+      { duration: 200, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+    );
+
+    animation.onfinish = () => {
+      panel.hidden = true;
+      panel.style.height = "";
+      panel.style.overflow = "";
+    };
+  }
+
+  function impactLabel(impact) {
+    const key = `impact_${impact || "unknown"}`;
+    const dict = I18N[state.lang] || {};
+
+    return dict[key] ? t(key) : impact || t("status_unknown");
+  }
+
+  let toastTimer = null;
+
+  function toast(message) {
+    let el = document.getElementById("toast");
+
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "toast";
+      el.className = "toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.append(el);
+    }
+
+    el.textContent = message;
+    el.classList.add("show");
+
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  async function copyServiceLink(slug, name) {
+    const url = `${window.location.origin}${window.location.pathname}#${slug}`;
+
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(t("linkCopied"));
+    } catch {
+      window.prompt(t("linkPrompt", { name }), url);
+    }
+  }
+
+  function serviceBySlug(slug) {
+    return (state.snapshot?.services || []).find((service) => service.slug === slug) || null;
+  }
+
+  function applyDeepLink() {
+    const slug = decodeURIComponent((window.location.hash || "").replace(/^#/, "")).trim();
+    if (!slug || !SLUG_PATTERN.test(slug)) {
+      return false;
+    }
+
+    const service = serviceBySlug(slug);
+    if (!service) {
+      return false;
+    }
+
+    let needsRender = false;
+
+    if (state.view === "favorites" && !state.favorites.has(slug)) {
+      state.view = "all";
+      writeStore(STORAGE.view, state.view);
+      needsRender = true;
+    }
+
+    if (!(service.regions || []).includes(state.region)) {
+      state.region = (service.regions || ["global"])[0];
+      writeStore(STORAGE.region, state.region);
+      needsRender = true;
+    }
+
+    if (state.statusFilter && !matchesStatus(service, state.statusFilter)) {
+      state.statusFilter = "";
+      needsRender = true;
+    }
+
+    if (service.incident) {
+      state.expanded.add(slug);
+      saveExpanded();
+    }
+
+    if (needsRender) {
+      render();
+    }
+
+    const card = document.querySelector(`.card[data-slug="${CSS.escape(slug)}"]`);
+    if (!card) {
+      return false;
+    }
+
+    const toggle = card.querySelector(".incident-toggle");
+    if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
+      toggle.click();
+    }
+
+    card.classList.add("card--focus");
+    card.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "center" });
+    window.setTimeout(() => card.classList.remove("card--focus"), 2600);
+
+    return true;
+  }
+
+  function requestDeepLink() {
+    state.pendingHash = true;
+
+    if (state.snapshot && applyDeepLink()) {
+      state.pendingHash = false;
+    }
+  }
+
+  function computeStatusChanges(snapshot) {
+    const current = {};
+
+    for (const service of snapshot.services || []) {
+      if (typeof service.slug === "string") {
+        current[service.slug] = service.status;
+      }
+    }
+
+    const changed = new Set();
+
+    for (const [slug, status] of Object.entries(current)) {
+      if (state.baseline[slug] && state.baseline[slug] !== status) {
+        changed.add(slug);
+      }
+    }
+
+    state.changed = changed;
+
+    const announcements = [];
+
+    if (Object.keys(state.lastStatuses).length > 0) {
+      for (const [slug, status] of Object.entries(current)) {
+        if (state.lastStatuses[slug] && state.lastStatuses[slug] !== status) {
+          const service = serviceBySlug(slug);
+          announcements.push(service ? service.name : slug);
+        }
+      }
+    }
+
+    state.lastStatuses = current;
+    saveStatuses(current);
+
+    if (announcements.length > 0 && els.statusLive) {
+      const names = announcements.slice(0, 3).join(", ");
+      const suffix = announcements.length > 3 ? ` +${announcements.length - 3}` : "";
+      els.statusLive.textContent = t("statusChanged", {
+        count: announcements.length,
+        names: `${names}${suffix}`,
+      });
+    }
+  }
+
+  function updateCountdown() {
+    if (!els.countdown) {
+      return;
+    }
+
+    if (document.hidden) {
+      els.countdown.textContent = t("refreshPaused");
+
+      return;
+    }
+
+    const remaining = Math.max(0, Math.round((state.nextRefreshAt - Date.now()) / 1000));
+    els.countdown.textContent = remaining <= 0
+      ? t("refreshNow")
+      : t("refreshIn", { seconds: remaining });
+  }
+
+  function startCountdown() {
+    if (state.countdownTimer) {
+      window.clearInterval(state.countdownTimer);
+    }
+
+    state.countdownTimer = window.setInterval(updateCountdown, 1000);
+    updateCountdown();
+  }
+
+  function handleShortcut(event) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+
+    const target = event.target;
+    const typing = target instanceof HTMLElement && (
+      target.tagName === "INPUT"
+      || target.tagName === "TEXTAREA"
+      || target.tagName === "SELECT"
+      || target.isContentEditable
+    );
+
+    if (event.key === "/" && !typing) {
+      event.preventDefault();
+      els.search.focus();
+      els.search.select?.();
+
+      return;
+    }
+
+    if (event.key === "Escape") {
+      hideIncidentTooltip();
+
+      if (els.search.value) {
+        els.search.value = "";
+        state.query = "";
+        renderGroups();
+      }
+
+      if (target === els.search) {
+        els.search.blur();
+      }
+    }
+  }
+
+  function renderIncidents() {
+    if (!els.incidentsBanner) {
+      return;
+    }
+
+    const services = scopedServices();
+    const incidents = services.filter((service) => service.incident);
+    const changed = services.filter((service) => state.changed.has(service.slug));
+    const maintenance = incidents.filter(
+      (service) => service.incident.kind === "maintenance",
+    ).length;
+    const active = incidents.length - maintenance;
+
+    els.incidentsBanner.replaceChildren();
+
+    if (incidents.length === 0 && changed.length === 0) {
+      els.incidentsBanner.hidden = true;
+
+      return;
+    }
+
+    els.incidentsBanner.hidden = false;
+
+    const head = document.createElement("div");
+    head.className = "incidents-head";
+
+    const title = document.createElement("h2");
+    title.className = "incidents-title";
+
+    const parts = [];
+    if (active > 0) {
+      parts.push(t("incidentsActive", { count: active }));
+    }
+    if (maintenance > 0) {
+      parts.push(t("incidentsMaintenance", { count: maintenance }));
+    }
+    title.textContent = parts.join(" · ");
+    head.append(title);
+
+    const filter = document.createElement("button");
+    filter.type = "button";
+    filter.className = "ghost incidents-filter";
+    filter.textContent = state.statusFilter === "attention"
+      ? t("overviewClearFilter")
+      : t("incidentsFilter");
+    filter.addEventListener("click", toggleAttentionFilter);
+    head.append(filter);
+
+    if (changed.length > 0) {
+      const changedButton = document.createElement("button");
+      changedButton.type = "button";
+      changedButton.className = "ghost incidents-filter";
+      changedButton.textContent = state.statusFilter === "changed"
+        ? t("overviewClearFilter")
+        : t("changedFilter", { count: changed.length });
+      changedButton.addEventListener("click", () => toggleStatusFilter("changed"));
+      head.append(changedButton);
+    }
+
+    els.incidentsBanner.append(head);
+
+    if (incidents.length > 0) {
+      const list = document.createElement("ul");
+      list.className = "incidents-list";
+
+      for (const service of incidents.slice(0, 8)) {
+        const item = document.createElement("li");
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "incident-chip-btn";
+        button.dataset.slug = service.slug;
+        button.dataset.status = service.status;
+        button.dataset.kind = service.incident.kind === "maintenance" ? "maintenance" : "incident";
+
+        const name = document.createElement("span");
+        name.className = "incident-chip-name";
+        name.textContent = service.name;
+
+        const kind = document.createElement("span");
+        kind.className = "incident-chip-kind";
+        kind.textContent = service.incident.kind === "maintenance"
+          ? t("incidentMaintenance")
+          : impactLabel(service.incident.impact);
+
+        button.append(name, kind);
+        button.addEventListener("click", () => {
+          window.location.hash = service.slug;
+          applyDeepLink();
+        });
+        item.append(button);
+        list.append(item);
+      }
+
+      els.incidentsBanner.append(list);
+    }
+  }
+
+  function buildIncident(service) {
+    const incident = service.incident;
+    const panelID = `incident-panel-${service.slug}`;
+    const expanded = state.expanded.has(service.slug);
+
+    const control = document.createElement("span");
+    control.className = "incident-control";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "incident-toggle";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.setAttribute("aria-controls", panelID);
+    toggle.setAttribute("aria-label", t("incidentDetails", { name: service.name }));
+
+    const icon =
+      service.status === "major"
+        ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><rect x="10.1" y="6" width="3.8" height="6.5" rx="1.9" fill="currentColor"/><circle cx="12" cy="16.5" r="2.2" fill="currentColor"/></svg>';
+    toggle.innerHTML = icon;
+
+    toggle.addEventListener("mouseenter", () => showIncidentTooltip(toggle, incident));
+    toggle.addEventListener("focus", () => showIncidentTooltip(toggle, incident));
+    toggle.addEventListener("mouseleave", hideIncidentTooltip);
+    toggle.addEventListener("blur", hideIncidentTooltip);
+
+    const panel = document.createElement("div");
+    panel.className = "incident-panel";
+    panel.id = panelID;
+    panel.hidden = !expanded;
+
+    const chips = document.createElement("div");
+    chips.className = "incident-chips";
+
+    const impact = document.createElement("span");
+    impact.className = `incident-chip incident-chip--${incident.impact || "unknown"}`;
+    impact.textContent = impactLabel(incident.impact);
+    chips.append(impact);
+
+    if (incident.kind === "maintenance") {
+      const maintenance = document.createElement("span");
+      maintenance.className = "incident-chip incident-chip--maintenance";
+      maintenance.textContent = t("incidentMaintenance");
+      chips.append(maintenance);
+    }
+
+    const summary = document.createElement(incident.url ? "a" : "p");
+    summary.className = "incident-summary";
+    summary.textContent = incident.summary || impactLabel(incident.impact);
+
+    if (incident.url) {
+      summary.href = incident.url;
+      summary.target = "_blank";
+      summary.rel = "noopener noreferrer";
+    }
+
+    panel.append(chips, summary);
+
+    const meta = incidentMetaText(incident);
+    if (meta) {
+      const line = document.createElement("p");
+      line.className = "incident-meta";
+      line.textContent = meta;
+      panel.append(line);
+    }
+
+    toggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const next = toggle.getAttribute("aria-expanded") !== "true";
+      setIncidentPanel(panel, toggle, next);
+
+      if (next) {
+        state.expanded.add(service.slug);
+      } else {
+        state.expanded.delete(service.slug);
+      }
+
+      saveExpanded();
+      hideIncidentTooltip();
+    });
+
+    control.append(toggle);
+
+    return { control, panel };
+  }
+
   function buildCard(service) {
     const article = document.createElement("article");
     article.className = "card";
     article.dataset.status = service.status || "unknown";
+    article.dataset.slug = service.slug;
 
     const targetURL = service.status_url || service.official_url;
 
@@ -676,7 +1321,18 @@
     star.setAttribute("aria-label", t(favorite ? "removeFavorite" : "addFavorite", { name: service.name }));
     star.textContent = favorite ? "★" : "☆";
 
-    header.append(title, star);
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "card-copy";
+    copy.dataset.slug = service.slug;
+    copy.setAttribute("aria-label", t("copyLink", { name: service.name }));
+    copy.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 5"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19"/></svg>';
+
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    actions.append(copy, star);
+
+    header.append(title, actions);
 
     const status = document.createElement("p");
     status.className = "status";
@@ -684,6 +1340,13 @@
     dot.className = "dot";
     dot.setAttribute("aria-hidden", "true");
     status.append(dot, document.createTextNode(statusLabel(service.status)));
+
+    let incidentPanel = null;
+    if (service.incident) {
+      const incident = buildIncident(service);
+      status.append(incident.control);
+      incidentPanel = incident.panel;
+    }
 
     const details = document.createElement("p");
     details.className = "details";
@@ -699,6 +1362,13 @@
     const tags = document.createElement("div");
     tags.className = "tags";
 
+    if (state.changed.has(service.slug)) {
+      const changedTag = document.createElement("span");
+      changedTag.className = "tag tag--changed";
+      changedTag.textContent = t("changedBadge");
+      tags.append(changedTag);
+    }
+
     const categoryTag = document.createElement("span");
     categoryTag.className = "tag";
     categoryTag.textContent = categoryLabel(service.category);
@@ -712,6 +1382,10 @@
     }
 
     article.append(header, tags, status, details);
+
+    if (incidentPanel) {
+      article.append(incidentPanel);
+    }
 
     if (service.error) {
       const error = document.createElement("p");
@@ -765,7 +1439,16 @@
     for (const category of order) {
       const items = grouped.get(category).sort((a, b) => {
         const rank = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
-        return rank !== 0 ? rank : a.name.localeCompare(b.name);
+        if (rank !== 0) {
+          return rank;
+        }
+
+        const changed = (state.changed.has(b.slug) ? 1 : 0) - (state.changed.has(a.slug) ? 1 : 0);
+        if (changed !== 0) {
+          return changed;
+        }
+
+        return a.name.localeCompare(b.name);
       });
       const attentionCount = items.filter((service) => service.status !== "operational").length;
       const attentionByStatus = { major: 0, degraded: 0, unknown: 0 };
@@ -1208,6 +1891,8 @@
         els.empty.textContent = t("emptyOperational");
       } else if (state.statusFilter === "outage") {
         els.empty.textContent = t("emptyOutage");
+      } else if (state.statusFilter === "changed") {
+        els.empty.textContent = t("emptyChanged");
       } else {
         els.empty.textContent = state.view === "favorites" && state.snapshot
           ? t("emptyFavorites")
@@ -1219,6 +1904,7 @@
   function render() {
     renderRegions();
     renderGroups();
+    renderIncidents();
     renderAvailability();
     renderFavoritesTools();
 
@@ -1266,8 +1952,13 @@
       }
 
       state.snapshot = snapshot;
+      computeStatusChanges(snapshot);
       showError(false);
       render();
+
+      if (state.pendingHash && applyDeepLink()) {
+        state.pendingHash = false;
+      }
     } catch {
       showError(true);
       render();
@@ -1275,6 +1966,8 @@
       state.refreshing = false;
       els.refresh.disabled = false;
       els.refresh.removeAttribute("aria-busy");
+      state.nextRefreshAt = Date.now() + REFRESH_MS;
+      updateCountdown();
     }
   }
 
@@ -1378,16 +2071,29 @@
     });
 
     els.groups.addEventListener("click", (event) => {
-      const button = event.target.closest(".star[data-slug]");
-      if (!button) return;
+      const star = event.target.closest(".star[data-slug]");
+      if (star) {
+        const card = star.closest(".card");
+        const name = card ? card.querySelector("h3").textContent : star.dataset.slug;
+        toggleFavorite(star.dataset.slug, name);
 
-      const card = button.closest(".card");
-      const name = card ? card.querySelector("h3").textContent : button.dataset.slug;
-      toggleFavorite(button.dataset.slug, name);
+        return;
+      }
+
+      const copy = event.target.closest(".card-copy[data-slug]");
+      if (copy) {
+        const card = copy.closest(".card");
+        const name = card ? card.querySelector("h3").textContent : copy.dataset.slug;
+        copyServiceLink(copy.dataset.slug, name);
+      }
     });
+
+    document.addEventListener("keydown", handleShortcut);
+    window.addEventListener("hashchange", requestDeepLink);
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
+        updateCountdown();
         refresh();
       }
     });
@@ -1404,11 +2110,16 @@
     }
     state.favorites = new Set(activeCollection().services);
     state.collapsed = loadCollapsed();
+    state.baseline = loadStatuses();
+    state.expanded = loadExpanded();
+    state.pendingHash = Boolean(window.location.hash);
     saveFavorites();
 
     bind();
     applyStaticTranslations();
     applySharedFavorites();
+    state.nextRefreshAt = Date.now() + REFRESH_MS;
+    startCountdown();
     render();
     refresh();
 
