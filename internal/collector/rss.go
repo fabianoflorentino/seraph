@@ -18,13 +18,13 @@ type rssFeed struct {
 	} `xml:"channel"`
 }
 
-func (c *Collector) fetchRSS(ctx context.Context, source catalog.Source) (state.Status, time.Duration, error) {
+func (c *Collector) fetchRSS(ctx context.Context, source catalog.Source) (observation, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("build rss request: %w", err)
+		return observation{}, fmt.Errorf("build rss request: %w", err)
 	}
 
 	request.Header.Set("Accept", "application/rss+xml, application/xml, text/xml")
@@ -34,7 +34,7 @@ func (c *Collector) fetchRSS(ctx context.Context, source catalog.Source) (state.
 
 	response, err := c.client.Do(request)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("request rss feed: %w", err)
+		return observation{}, fmt.Errorf("request rss feed: %w", err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -42,24 +42,24 @@ func (c *Collector) fetchRSS(ctx context.Context, source catalog.Source) (state.
 	latency := time.Since(start)
 
 	if response.StatusCode != http.StatusOK {
-		return state.StatusUnknown, 0, &httpError{code: response.StatusCode}
+		return observation{}, &httpError{code: response.StatusCode}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes+1))
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("read rss feed: %w", err)
+		return observation{}, fmt.Errorf("read rss feed: %w", err)
 	}
 
 	if len(body) > maxBodyBytes {
-		return state.StatusUnknown, 0, fmt.Errorf("rss feed is too large")
+		return observation{}, fmt.Errorf("rss feed is too large")
 	}
 
 	status, err := parseRSS(body)
 	if err != nil {
-		return state.StatusUnknown, 0, err
+		return observation{}, err
 	}
 
-	return status, latency, nil
+	return observation{status: status, latency: latency}, nil
 }
 
 func parseRSS(body []byte) (state.Status, error) {

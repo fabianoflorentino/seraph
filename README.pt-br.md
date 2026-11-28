@@ -45,8 +45,8 @@ JSON específicos e feeds RSS em paralelo, repete falhas transitórias e falha d
 forma suave por serviço. Ele mescla o snapshot anterior para o painel exibir um
 ranking de disponibilidade de 24h. O catálogo tem 50 serviços entre nuvem, IA,
 social, streaming, jogos, e-commerce, pagamentos e mensagens, incluindo AWS e
-Google Cloud. Fontes `probe` continuam como `unknown` com nota de erro até o
-coletor existir.
+Google Cloud. Serviços sem status page podem ser sondados diretamente em um
+endpoint oficial de saúde, registrando alcance e latência.
 
 ## Privacidade e retenção
 
@@ -194,8 +194,7 @@ make catalog-add CATALOG_SLUG=example CATALOG_NAME=Example CATALOG_CATEGORY=clou
 
 O comando valida todos os packs antes de gravar e deixa o arquivo intacto em
 caso de erro. O schema reconhece `statuspage`, `statusio`, `rss`, `json` e
-`probe`; hoje `statuspage`, `statusio`, `rss` e `json` estão implementados. As
-regiões são
+`probe`; os cinco tipos de fonte estão implementados hoje. As regiões são
 `global` mais códigos ISO 3166-1 alpha-2. O schema completo, as regras de
 validação e o checklist para adicionar um serviço estão em
 [docs/CATALOG.pt-br.md](docs/CATALOG.pt-br.md).
@@ -256,7 +255,7 @@ lefthook install
 
 - **M1 (concluído)** — coletor `statuspage`, retentativas e erro por serviço.
 - **M2** — primeiro serviço brasileiro, exercitando regiões de ponta a ponta.
-- **M3** — coletor `probe` para endpoints oficiais de saúde.
+- **M3 (concluído)** — coletor `probe` para endpoints oficiais de saúde.
 - **M4 (concluído)** — catálogo com 50 serviços, Brasil + global.
 - **Histórico (concluído)** — retenção de 24h e ranking de disponibilidade.
 - **PWA (concluído)** — manifest, ícones, service worker e shell offline.

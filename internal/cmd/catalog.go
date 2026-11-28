@@ -93,7 +93,7 @@ func newCatalogAddCommand() *cobra.Command {
 	flags.StringVar(&category, "category", "", "service category")
 	flags.StringVar(&officialURL, "official-url", "", "official service URL")
 	flags.StringVar(&statusURL, "status-url", "", "public status page URL")
-	flags.StringVar(&sourceType, "source-type", "", "source type: statuspage, statusio, rss, json")
+	flags.StringVar(&sourceType, "source-type", "", "source type: statuspage, statusio, rss, json, probe")
 	flags.StringVar(&sourceURL, "source-url", "", "source endpoint URL")
 	flags.StringVar(&component, "component", "", "status page component name")
 	flags.StringVar(&format, "format", "", "json format: slack or stripe")

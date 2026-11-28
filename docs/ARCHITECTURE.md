@@ -42,7 +42,7 @@ Design constraints:
 | Catalog          | `internal/catalog`           | Load, validate, and merge YAML packs.            |
 | State            | `internal/state`             | Snapshot schema, atomic JSON writes, reads.      |
 | Config           | `internal/config`            | File + `SERAPH_*` environment + flag precedence. |
-| Collectors       | `internal/collector`         | Statuspage, status.io, JSON, and RSS observations. |
+| Collectors       | `internal/collector`         | Statuspage, status.io, JSON, RSS, and probe observations. |
 | Site             | `site/`                      | Hugo site: dashboard, i18n, favorites.           |
 | Dispatcher       | `cloudflare/`                | Reliable five-minute cron → `workflow_dispatch`. |
 | CI/CD            | `.github/workflows/`          | Lint, tests, coverage, build, Pages deploy.      |
@@ -95,7 +95,11 @@ deploying. Details and overrides: [DEVELOPMENT.md](DEVELOPMENT.md).
 bump it; readers reject unknown versions with `ErrUnsupportedSchema`. Each
 service carries status, region membership, observation time, optional latency,
 optional error, optional `official_url` and `status_url`, and a history series.
-The CLI merges the previous snapshot, caps each series at 288 points (about 24h
+When a service is degraded or in outage it also carries an optional `incident`
+with the official summary, impact, official link, start and end times, affected
+components, and a kind (`maintenance` for scheduled windows), so the dashboard
+can show the scope, how long the problem has run, and whether it is an incident
+or planned maintenance. The CLI merges the previous snapshot, caps each series at 288 points (about 24h
 at five-minute cadence), and the dashboard computes a 24-hour availability
 ranking from those points. The dashboard links cards to `status_url` when
 present, falling back to `official_url`. It treats every field as optional
@@ -123,7 +127,6 @@ remains a later opt-in feature.
 
 ## Roadmap
 
-1. `internal/collector`: probe implementation for official health endpoints.
-2. PWA notifications for favorites (installability is implemented).
-3. Per-region latency comparisons (multiple probe locations).
-4. Expand the verified catalog and region coverage.
+1. PWA notifications for favorites (installability is implemented).
+2. Per-region latency comparisons (multiple probe locations).
+3. Expand the verified catalog and region coverage.

@@ -82,9 +82,8 @@ localizados de `global` e `BR` vêm dos arquivos i18n; demais códigos usam
 
 ## Fontes
 
-Apenas `statuspage` está implementado. `statusio`, `rss` e `probe` passam na
-validação do schema, mas ficam `unknown` com erro "not implemented" até seus
-coletores existirem.
+Os cinco tipos de fonte estão implementados: `statuspage`, `statusio`, `rss`,
+`json` e `probe`.
 
 | Tipo         | Lê                                                | Mapeamento de status                                                |
 | ------------ | ------------------------------------------------- | ------------------------------------------------------------------- |
@@ -92,7 +91,7 @@ coletores existirem.
 | `statusio`   | Documento de status do status.io                   | `100` → operacional; `200`/`300`/`400`/`600` → degradado; `500` → queda. |
 | `rss`        | Feed de incidentes                                 | Feed vazio → operacional; qualquer item → degradado.                |
 | `json`       | JSON específico do serviço (`format` obrigatório)  | `slack` ou `stripe`; veja abaixo.                                   |
-| `probe`      | Requisição HTTPS direta para `url` (planejado)    | 2xx → operacional; outro/erro → degradado ou desconhecido.          |
+| `probe`      | Requisição HTTPS direta para uma URL oficial de saúde | 2xx → operacional; 5xx → degradado; 4xx ou erro de rede → desconhecido. |
 
 ### `statuspage`
 
@@ -156,8 +155,18 @@ source:
 
 A sondagem é o recurso quando o serviço expõe um endpoint oficial de saúde, mas
 não tem status page. É intencionalmente superficial: DNS, TLS, status HTTP e
-latência. Quando implementada, use apenas para um endpoint oficial de saúde,
-nunca para uma home page de marketing.
+latência. Use apenas para um endpoint oficial de saúde, nunca para uma home page
+de marketing.
+
+A requisição não é autenticada: não há suporte a tokens, cookies ou headers
+customizados. Endpoints atrás de login respondem `401`/`403` e viram `unknown`.
+Redirects são seguidos, e apenas a resposta final conta.
+
+- `2xx` → operacional, com a latência medida registrada.
+- `5xx` → degradado. Um serviço alcançável que falha no próprio health check é um
+  sinal real, então não é repetido até virar `unknown`.
+- `4xx` (exceto `429`, que é repetido), loops de redirect, timeouts, falhas de
+  DNS ou TLS → `unknown` com nota de erro.
 
 ```yaml
 source:
@@ -194,7 +203,8 @@ br.yaml: nubank.category: unsupported category "fintech"
 2. Prefira uma status page ou feed oficial. Use `seraph catalog inspect <domínio>`
    para testar formatos conhecidos e imprimir um draft; revise manualmente. Use
    o adapter que corresponde ao provedor; nunca faça scraping de HTML ou de uma
-   home page de marketing.
+   home page de marketing. Se o serviço publica apenas um endpoint oficial de
+   saúde, use `probe`.
 3. Adicione a entrada com um slug estável e legível:
 
    ```bash

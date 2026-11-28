@@ -24,24 +24,47 @@ func (e *httpError) Error() string {
 	return fmt.Sprintf("unexpected status %d", e.code)
 }
 
+type statuspageComponent struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+type statuspageIncident struct {
+	Name       string                `json:"name"`
+	Impact     string                `json:"impact"`
+	Status     string                `json:"status"`
+	StartedAt  string                `json:"started_at"`
+	Shortlink  string                `json:"shortlink"`
+	Components []statuspageComponent `json:"components"`
+}
+
+type statuspageMaintenance struct {
+	Name           string                `json:"name"`
+	Status         string                `json:"status"`
+	Impact         string                `json:"impact"`
+	ScheduledFor   string                `json:"scheduled_for"`
+	ScheduledUntil string                `json:"scheduled_until"`
+	Shortlink      string                `json:"shortlink"`
+	Components     []statuspageComponent `json:"components"`
+}
+
 type statuspageSummary struct {
 	Status struct {
 		Indicator   string `json:"indicator"`
 		Description string `json:"description"`
 	} `json:"status"`
-	Components []struct {
-		Name   string `json:"name"`
-		Status string `json:"status"`
-	} `json:"components"`
+	Components            []statuspageComponent   `json:"components"`
+	Incidents             []statuspageIncident    `json:"incidents"`
+	ScheduledMaintenances []statuspageMaintenance `json:"scheduled_maintenances"`
 }
 
-func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) (state.Status, time.Duration, error) {
+func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) (observation, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("build status page request: %w", err)
+		return observation{}, fmt.Errorf("build status page request: %w", err)
 	}
 
 	request.Header.Set("Accept", "application/json")
@@ -51,7 +74,7 @@ func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) 
 
 	response, err := c.client.Do(request)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("request status page: %w", err)
+		return observation{}, fmt.Errorf("request status page: %w", err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -59,32 +82,54 @@ func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) 
 	latency := time.Since(start)
 
 	if response.StatusCode != http.StatusOK {
-		return state.StatusUnknown, 0, &httpError{code: response.StatusCode}
+		return observation{}, &httpError{code: response.StatusCode}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes+1))
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("read status page: %w", err)
+		return observation{}, fmt.Errorf("read status page: %w", err)
 	}
 
 	if len(body) > maxBodyBytes {
-		return state.StatusUnknown, 0, errors.New("status page response is too large")
+		return observation{}, errors.New("status page response is too large")
 	}
 
 	var summary statuspageSummary
 	if err := json.Unmarshal(body, &summary); err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("decode status page: %w", err)
+		return observation{}, fmt.Errorf("decode status page: %w", err)
 	}
 
-	status, err := parseStatuspage(summary, source.Component)
+	status, incident, err := parseStatuspage(summary, source.Component, c.now().UTC())
 	if err != nil {
-		return state.StatusUnknown, 0, err
+		return observation{}, err
 	}
 
-	return status, latency, nil
+	return observation{status: status, latency: latency, incident: incident}, nil
 }
 
-func parseStatuspage(summary statuspageSummary, component string) (state.Status, error) {
+func parseStatuspage(summary statuspageSummary, component string, now time.Time) (state.Status, *state.Incident, error) {
+	status, err := statuspageStatus(summary, component)
+	if err != nil {
+		return state.StatusUnknown, nil, err
+	}
+
+	if status != state.StatusDegraded && status != state.StatusMajor {
+		return status, nil, nil
+	}
+
+	indicator := strings.ToLower(strings.TrimSpace(summary.Status.Indicator))
+	if indicator == "maintenance" {
+		return status, currentMaintenance(summary.ScheduledMaintenances, now), nil
+	}
+
+	if incident := currentIncident(summary.Incidents); incident != nil {
+		return status, incident, nil
+	}
+
+	return status, currentMaintenance(summary.ScheduledMaintenances, now), nil
+}
+
+func statuspageStatus(summary statuspageSummary, component string) (state.Status, error) {
 	if name := strings.TrimSpace(component); name != "" {
 		for _, candidate := range summary.Components {
 			if candidate.Name == name {
@@ -110,6 +155,179 @@ func parseStatuspage(summary statuspageSummary, component string) (state.Status,
 		return state.StatusUnknown, errors.New("status page has no status indicator")
 	default:
 		return state.StatusUnknown, fmt.Errorf("unknown status indicator %q", indicator)
+	}
+}
+
+// currentIncident picks the active incident that best explains the current
+// status: the most severe impact, breaking ties by the earliest start so the
+// dashboard reports the longest-running problem at that severity.
+func currentIncident(incidents []statuspageIncident) *state.Incident {
+	best := -1
+	bestRank := 0
+
+	for index, incident := range incidents {
+		if isResolved(incident) {
+			continue
+		}
+
+		rank := impactRank(incident.Impact)
+		if rank == 0 {
+			continue
+		}
+
+		switch {
+		case rank > bestRank:
+			best, bestRank = index, rank
+		case rank == bestRank && best >= 0 && earlier(incident, incidents[best]):
+			best = index
+		}
+	}
+
+	if best < 0 {
+		return nil
+	}
+
+	return incidentFrom(incidents[best])
+}
+
+func incidentFrom(incident statuspageIncident) *state.Incident {
+	return &state.Incident{
+		Summary:    strings.TrimSpace(incident.Name),
+		Impact:     strings.ToLower(strings.TrimSpace(incident.Impact)),
+		URL:        strings.TrimSpace(incident.Shortlink),
+		StartedAt:  incidentStart(incident.StartedAt),
+		Components: incidentComponentNames(incident.Components),
+	}
+}
+
+// currentMaintenance picks the in-progress maintenance, breaking ties by the
+// earliest start so the dashboard reports the longest-running window.
+func currentMaintenance(maintenances []statuspageMaintenance, now time.Time) *state.Incident {
+	best := -1
+
+	var bestStart *time.Time
+
+	for index, maintenance := range maintenances {
+		if !maintenanceActive(maintenance, now) {
+			continue
+		}
+
+		start := incidentStart(maintenance.ScheduledFor)
+
+		switch {
+		case best < 0:
+			best, bestStart = index, start
+		case start != nil && (bestStart == nil || start.Before(*bestStart)):
+			best, bestStart = index, start
+		}
+	}
+
+	if best < 0 {
+		return nil
+	}
+
+	return maintenanceFrom(maintenances[best])
+}
+
+func maintenanceActive(maintenance statuspageMaintenance, now time.Time) bool {
+	switch strings.ToLower(strings.TrimSpace(maintenance.Status)) {
+	case "completed":
+		return false
+	case "in_progress", "verifying":
+		return true
+	}
+
+	start := incidentStart(maintenance.ScheduledFor)
+	end := incidentStart(maintenance.ScheduledUntil)
+
+	if start == nil || end == nil {
+		return false
+	}
+
+	return !now.Before(*start) && now.Before(*end)
+}
+
+func maintenanceFrom(maintenance statuspageMaintenance) *state.Incident {
+	impact := strings.ToLower(strings.TrimSpace(maintenance.Impact))
+	if impact == "" {
+		impact = "maintenance"
+	}
+
+	return &state.Incident{
+		Kind:       "maintenance",
+		Summary:    strings.TrimSpace(maintenance.Name),
+		Impact:     impact,
+		URL:        strings.TrimSpace(maintenance.Shortlink),
+		StartedAt:  incidentStart(maintenance.ScheduledFor),
+		EndsAt:     incidentStart(maintenance.ScheduledUntil),
+		Components: incidentComponentNames(maintenance.Components),
+	}
+}
+
+func incidentStart(raw string) *time.Time {
+	started, err := time.Parse(time.RFC3339, strings.TrimSpace(raw))
+	if err != nil {
+		return nil
+	}
+
+	return &started
+}
+
+func incidentComponentNames(components []statuspageComponent) []string {
+	seen := make(map[string]struct{}, len(components))
+
+	var names []string
+
+	for _, component := range components {
+		name := strings.TrimSpace(component.Name)
+		if name == "" {
+			continue
+		}
+
+		if _, ok := seen[name]; ok {
+			continue
+		}
+
+		seen[name] = struct{}{}
+
+		names = append(names, name)
+	}
+
+	return names
+}
+
+func earlier(incident, other statuspageIncident) bool {
+	start, otherStart := incidentStart(incident.StartedAt), incidentStart(other.StartedAt)
+
+	switch {
+	case start == nil:
+		return false
+	case otherStart == nil:
+		return true
+	default:
+		return start.Before(*otherStart)
+	}
+}
+
+func isResolved(incident statuspageIncident) bool {
+	switch strings.ToLower(strings.TrimSpace(incident.Status)) {
+	case "resolved", "postmortem":
+		return true
+	default:
+		return false
+	}
+}
+
+func impactRank(impact string) int {
+	switch strings.ToLower(strings.TrimSpace(impact)) {
+	case "critical":
+		return 3
+	case "major":
+		return 2
+	case "minor":
+		return 1
+	default:
+		return 0
 	}
 }
 

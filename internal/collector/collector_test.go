@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -304,7 +305,7 @@ func TestCollectorRejectsUnsupportedSource(t *testing.T) {
 	t.Parallel()
 
 	entry := service("github", "https://example.com/status", "")
-	entry.Source.Type = catalog.SourceProbe
+	entry.Source.Type = catalog.SourceType("mystery")
 
 	result := collectOne(t, entry)
 
@@ -336,6 +337,291 @@ func TestCollectorStopsWhenContextIsCanceled(t *testing.T) {
 
 	if results[0].Error == "" {
 		t.Error("Error is empty, want a cancellation error")
+	}
+}
+
+func TestCollectorReportsStatuspageIncident(t *testing.T) {
+	t.Parallel()
+
+	started := func(value string) *time.Time {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("parse %q: %v", value, err)
+		}
+
+		return &parsed
+	}
+
+	tests := []struct {
+		name      string
+		component string
+		body      string
+		want      *state.Incident
+	}{
+		{
+			name: "most severe impact with earliest start and deduped scope",
+			body: `{"status":{"indicator":"major"},"incidents":[
+				{"name":"minor recent","impact":"minor","status":"identified","started_at":"2026-11-20T00:00:00Z","components":[{"name":"API","status":"degraded_performance"}]},
+				{"name":"major old","impact":"major","status":"identified","started_at":"2026-11-10T00:00:00Z","components":[{"name":"Workers","status":"degraded_performance"},{"name":"Workers","status":"degraded_performance"},{"name":"Queues","status":"degraded_performance"}]},
+				{"name":"major new","impact":"major","status":"monitoring","started_at":"2026-11-25T00:00:00Z"}
+			]}`,
+			want: &state.Incident{
+				Summary:    "major old",
+				Impact:     "major",
+				StartedAt:  started("2026-11-10T00:00:00Z"),
+				Components: []string{"Workers", "Queues"},
+			},
+		},
+		{
+			name: "resolved incident is ignored",
+			body: `{"status":{"indicator":"major"},"incidents":[
+				{"name":"resolved","impact":"critical","status":"resolved","started_at":"2026-11-01T00:00:00Z"},
+				{"name":"active","impact":"minor","status":"identified","started_at":"2026-11-24T00:00:00Z","components":[{"name":"claude.ai","status":"degraded_performance"}]}
+			]}`,
+			want: &state.Incident{
+				Summary:    "active",
+				Impact:     "minor",
+				StartedAt:  started("2026-11-24T00:00:00Z"),
+				Components: []string{"claude.ai"},
+			},
+		},
+		{
+			name: "shortlink becomes the incident url",
+			body: `{"status":{"indicator":"minor"},"incidents":[
+				{"name":"linked","impact":"minor","status":"identified","started_at":"2026-11-18T00:00:00Z","shortlink":"https://stspg.io/abc"}
+			]}`,
+			want: &state.Incident{
+				Summary:   "linked",
+				Impact:    "minor",
+				URL:       "https://stspg.io/abc",
+				StartedAt: started("2026-11-18T00:00:00Z"),
+			},
+		},
+		{
+			name:      "component scope still reports the incident",
+			component: "API",
+			body: `{"status":{"indicator":"minor"},"components":[{"name":"API","status":"degraded_performance"}],"incidents":[
+				{"name":"API degradation","impact":"minor","status":"identified","started_at":"2026-11-18T00:00:00Z"}
+			]}`,
+			want: &state.Incident{
+				Summary:   "API degradation",
+				Impact:    "minor",
+				StartedAt: started("2026-11-18T00:00:00Z"),
+			},
+		},
+		{
+			name: "invalid start time is omitted",
+			body: `{"status":{"indicator":"minor"},"incidents":[
+				{"name":"no clock","impact":"minor","status":"identified","started_at":"not-a-time"}
+			]}`,
+			want: &state.Incident{Summary: "no clock", Impact: "minor"},
+		},
+		{
+			name: "operational status omits the incident",
+			body: `{"status":{"indicator":"none"},"incidents":[
+				{"name":"leftover","impact":"major","status":"identified","started_at":"2026-11-10T00:00:00Z"}
+			]}`,
+			want: nil,
+		},
+		{
+			name: "informational incidents are ignored",
+			body: `{"status":{"indicator":"minor"},"incidents":[
+				{"name":"notice","impact":"none","status":"identified","started_at":"2026-11-10T00:00:00Z"}
+			]}`,
+			want: nil,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := statusServer(t, test.body)
+			result := collectOne(t, service("github", server.URL, test.component))
+
+			if test.want == nil {
+				if result.Incident != nil {
+					t.Fatalf("Incident = %+v, want nil", result.Incident)
+				}
+
+				return
+			}
+
+			if result.Incident == nil {
+				t.Fatalf("Incident is nil, want %+v", test.want)
+			}
+
+			if result.Incident.Summary != test.want.Summary {
+				t.Errorf("Summary = %q, want %q", result.Incident.Summary, test.want.Summary)
+			}
+
+			if result.Incident.Kind != test.want.Kind {
+				t.Errorf("Kind = %q, want %q", result.Incident.Kind, test.want.Kind)
+			}
+
+			if result.Incident.URL != test.want.URL {
+				t.Errorf("URL = %q, want %q", result.Incident.URL, test.want.URL)
+			}
+
+			if result.Incident.Impact != test.want.Impact {
+				t.Errorf("Impact = %q, want %q", result.Incident.Impact, test.want.Impact)
+			}
+
+			if (result.Incident.StartedAt == nil) != (test.want.StartedAt == nil) {
+				t.Fatalf("StartedAt = %v, want %v", result.Incident.StartedAt, test.want.StartedAt)
+			}
+
+			if result.Incident.StartedAt != nil && !result.Incident.StartedAt.Equal(*test.want.StartedAt) {
+				t.Errorf("StartedAt = %v, want %v", result.Incident.StartedAt, test.want.StartedAt)
+			}
+
+			if (result.Incident.EndsAt == nil) != (test.want.EndsAt == nil) {
+				t.Fatalf("EndsAt = %v, want %v", result.Incident.EndsAt, test.want.EndsAt)
+			}
+
+			if result.Incident.EndsAt != nil && !result.Incident.EndsAt.Equal(*test.want.EndsAt) {
+				t.Errorf("EndsAt = %v, want %v", result.Incident.EndsAt, test.want.EndsAt)
+			}
+
+			if !reflect.DeepEqual(result.Incident.Components, test.want.Components) {
+				t.Errorf("Components = %v, want %v", result.Incident.Components, test.want.Components)
+			}
+		})
+	}
+}
+
+func TestCollectorReportsStatuspageMaintenance(t *testing.T) {
+	t.Parallel()
+
+	started := func(value string) *time.Time {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("parse %q: %v", value, err)
+		}
+
+		return &parsed
+	}
+
+	tests := []struct {
+		name      string
+		component string
+		body      string
+		want      *state.Incident
+	}{
+		{
+			name: "in progress maintenance",
+			body: `{"status":{"indicator":"maintenance"},"scheduled_maintenances":[
+				{"name":"Database upgrade","status":"in_progress","impact":"maintenance","scheduled_for":"2026-11-18T10:00:00Z","scheduled_until":"2026-11-18T14:00:00Z","shortlink":"https://stspg.io/m1","components":[{"name":"Database","status":"under_maintenance"}]}
+			]}`,
+			want: &state.Incident{
+				Kind:       "maintenance",
+				Summary:    "Database upgrade",
+				Impact:     "maintenance",
+				URL:        "https://stspg.io/m1",
+				StartedAt:  started("2026-11-18T10:00:00Z"),
+				EndsAt:     started("2026-11-18T14:00:00Z"),
+				Components: []string{"Database"},
+			},
+		},
+		{
+			name: "scheduled window covering now",
+			body: `{"status":{"indicator":"maintenance"},"scheduled_maintenances":[
+				{"name":"Network window","status":"scheduled","scheduled_for":"2026-11-18T11:00:00Z","scheduled_until":"2026-11-18T13:00:00Z"}
+			]}`,
+			want: &state.Incident{
+				Kind:      "maintenance",
+				Summary:   "Network window",
+				Impact:    "maintenance",
+				StartedAt: started("2026-11-18T11:00:00Z"),
+				EndsAt:    started("2026-11-18T13:00:00Z"),
+			},
+		},
+		{
+			name: "completed maintenance is ignored",
+			body: `{"status":{"indicator":"maintenance"},"scheduled_maintenances":[
+				{"name":"Done","status":"completed","scheduled_for":"2026-11-18T10:00:00Z","scheduled_until":"2026-11-18T14:00:00Z"}
+			]}`,
+			want: nil,
+		},
+		{
+			name: "expired maintenance is ignored",
+			body: `{"status":{"indicator":"maintenance"},"scheduled_maintenances":[
+				{"name":"Old","status":"scheduled","scheduled_for":"2026-11-18T08:00:00Z","scheduled_until":"2026-11-18T09:00:00Z"}
+			]}`,
+			want: nil,
+		},
+		{
+			name: "earliest active maintenance wins",
+			body: `{"status":{"indicator":"maintenance"},"scheduled_maintenances":[
+				{"name":"Later","status":"in_progress","scheduled_for":"2026-11-18T11:00:00Z"},
+				{"name":"Earlier","status":"in_progress","scheduled_for":"2026-11-18T09:00:00Z"}
+			]}`,
+			want: &state.Incident{
+				Kind:      "maintenance",
+				Summary:   "Earlier",
+				Impact:    "maintenance",
+				StartedAt: started("2026-11-18T09:00:00Z"),
+			},
+		},
+		{
+			name:      "degraded component falls back to maintenance",
+			component: "Database",
+			body: `{"status":{"indicator":"none"},"components":[{"name":"Database","status":"under_maintenance"}],"scheduled_maintenances":[
+				{"name":"Database upgrade","status":"in_progress","scheduled_for":"2026-11-18T10:00:00Z"}
+			]}`,
+			want: &state.Incident{
+				Kind:      "maintenance",
+				Summary:   "Database upgrade",
+				Impact:    "maintenance",
+				StartedAt: started("2026-11-18T10:00:00Z"),
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := statusServer(t, test.body)
+			result := collectOne(t, service("github", server.URL, test.component))
+
+			if result.Status != state.StatusDegraded {
+				t.Errorf("Status = %q, want degraded", result.Status)
+			}
+
+			if test.want == nil {
+				if result.Incident != nil {
+					t.Fatalf("Incident = %+v, want nil", result.Incident)
+				}
+
+				return
+			}
+
+			if result.Incident == nil {
+				t.Fatalf("Incident is nil, want %+v", test.want)
+			}
+
+			if result.Incident.Kind != test.want.Kind ||
+				result.Incident.Summary != test.want.Summary ||
+				result.Incident.Impact != test.want.Impact ||
+				result.Incident.URL != test.want.URL {
+				t.Errorf("Incident = %+v, want %+v", result.Incident, test.want)
+			}
+
+			if (result.Incident.StartedAt == nil) != (test.want.StartedAt == nil) ||
+				(result.Incident.StartedAt != nil && !result.Incident.StartedAt.Equal(*test.want.StartedAt)) {
+				t.Errorf("StartedAt = %v, want %v", result.Incident.StartedAt, test.want.StartedAt)
+			}
+
+			if (result.Incident.EndsAt == nil) != (test.want.EndsAt == nil) ||
+				(result.Incident.EndsAt != nil && !result.Incident.EndsAt.Equal(*test.want.EndsAt)) {
+				t.Errorf("EndsAt = %v, want %v", result.Incident.EndsAt, test.want.EndsAt)
+			}
+
+			if !reflect.DeepEqual(result.Incident.Components, test.want.Components) {
+				t.Errorf("Components = %v, want %v", result.Incident.Components, test.want.Components)
+			}
+		})
 	}
 }
 

@@ -20,6 +20,13 @@ const (
 	defaultUserAgent   = "seraph-statusboard"
 )
 
+// observation is the normalized outcome of one source check.
+type observation struct {
+	status   state.Status
+	latency  time.Duration
+	incident *state.Incident
+}
+
 // Collector observes services concurrently and normalizes their status.
 type Collector struct {
 	client      *http.Client
@@ -145,7 +152,7 @@ func (c *Collector) Collect(ctx context.Context, services []catalog.Service) []s
 func (c *Collector) collect(ctx context.Context, service catalog.Service) state.Service {
 	observedAt := c.now().UTC()
 
-	status, latency, err := c.observe(ctx, service.Source)
+	result, err := c.observe(ctx, service.Source)
 	if err != nil {
 		return failureAt(service, observedAt, err)
 	}
@@ -157,10 +164,11 @@ func (c *Collector) collect(ctx context.Context, service catalog.Service) state.
 		OfficialURL: service.OfficialURL,
 		StatusURL:   service.StatusURL,
 		Regions:     service.RegionList(),
-		Status:      status,
+		Status:      result.status,
 		ObservedAt:  &observedAt,
-		LatencyMS:   latency.Milliseconds(),
-		Points:      []state.Point{{At: observedAt, Status: status}},
+		LatencyMS:   result.latency.Milliseconds(),
+		Incident:    result.incident,
+		Points:      []state.Point{{At: observedAt, Status: result.status}},
 	}
 }
 
@@ -182,44 +190,46 @@ func failureAt(service catalog.Service, observedAt time.Time, err error) state.S
 	}
 }
 
-func (c *Collector) observe(ctx context.Context, source catalog.Source) (state.Status, time.Duration, error) {
+func (c *Collector) observe(ctx context.Context, source catalog.Source) (observation, error) {
 	switch source.Type {
 	case catalog.SourceStatuspage:
-		return c.retry(ctx, func(ctx context.Context) (state.Status, time.Duration, error) {
+		return c.retry(ctx, func(ctx context.Context) (observation, error) {
 			return c.fetchStatuspage(ctx, source)
 		})
 	case catalog.SourceStatusIO:
-		return c.retry(ctx, func(ctx context.Context) (state.Status, time.Duration, error) {
+		return c.retry(ctx, func(ctx context.Context) (observation, error) {
 			return c.fetchStatusIO(ctx, source)
 		})
 	case catalog.SourceRSS:
-		return c.retry(ctx, func(ctx context.Context) (state.Status, time.Duration, error) {
+		return c.retry(ctx, func(ctx context.Context) (observation, error) {
 			return c.fetchRSS(ctx, source)
 		})
 	case catalog.SourceJSON:
-		return c.retry(ctx, func(ctx context.Context) (state.Status, time.Duration, error) {
+		return c.retry(ctx, func(ctx context.Context) (observation, error) {
 			return c.fetchJSON(ctx, source)
 		})
+	case catalog.SourceProbe:
+		return c.retry(ctx, func(ctx context.Context) (observation, error) {
+			return c.fetchProbe(ctx, source)
+		})
 	default:
-		return state.StatusUnknown, 0, fmt.Errorf("source type %q is not implemented", source.Type)
+		return observation{}, fmt.Errorf("source type %q is not implemented", source.Type)
 	}
 }
 
-type observation func(context.Context) (state.Status, time.Duration, error)
-
-func (c *Collector) retry(ctx context.Context, attempt observation) (state.Status, time.Duration, error) {
+func (c *Collector) retry(ctx context.Context, attempt func(context.Context) (observation, error)) (observation, error) {
 	var lastErr error
 
 	for try := 0; try <= c.retries; try++ {
 		if try > 0 {
 			if err := wait(ctx, c.backoff(try)); err != nil {
-				return state.StatusUnknown, 0, err
+				return observation{}, err
 			}
 		}
 
-		status, latency, err := attempt(ctx)
+		result, err := attempt(ctx)
 		if err == nil {
-			return status, latency, nil
+			return result, nil
 		}
 
 		lastErr = err
@@ -229,7 +239,7 @@ func (c *Collector) retry(ctx context.Context, attempt observation) (state.Statu
 		}
 	}
 
-	return state.StatusUnknown, 0, lastErr
+	return observation{}, lastErr
 }
 
 func wait(ctx context.Context, delay time.Duration) error {

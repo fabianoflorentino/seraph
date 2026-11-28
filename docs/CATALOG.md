@@ -82,9 +82,8 @@ files; other codes use `Intl.DisplayNames`.
 
 ## Sources
 
-`statuspage`, `statusio`, `rss`, and `json` are implemented. `probe` passes
-schema validation but stays `unknown` with a "not implemented" error until its
-collector lands.
+All five source types are implemented: `statuspage`, `statusio`, `rss`, `json`,
+and `probe`.
 
 | Type         | Reads                                             | Status mapping                                                     |
 | ------------ | ------------------------------------------------- | ------------------------------------------------------------------ |
@@ -92,7 +91,7 @@ collector lands.
 | `statusio`   | status.io status document                          | `100` → operational; `200`/`300`/`400`/`600` → degraded; `500` → major. |
 | `rss`        | Incident feed                                      | Empty feed → operational; any item → degraded.                      |
 | `json`       | Service-specific JSON (`format` required)          | `slack` or `stripe`; see below.                                     |
-| `probe`      | Direct HTTPS request to `url` (planned)           | 2xx → operational; other/error → degraded or unknown.              |
+| `probe`      | Direct HTTPS request to an official health URL    | 2xx → operational; 5xx → degraded; 4xx or network error → unknown. |
 
 ### `statuspage`
 
@@ -157,8 +156,17 @@ source:
 
 A probe is the fallback when a service exposes an official health endpoint but
 no status page. It is intentionally shallow: DNS, TLS, HTTP status, and latency.
-When implemented, use it only for an official health endpoint, never for a
-marketing home page.
+Use it only for an official health endpoint, never for a marketing home page.
+
+The request is unauthenticated: there is no support for tokens, cookies, or
+custom headers. Endpoints behind a login answer `401`/`403` and become
+`unknown`. Redirects are followed, and only the final response counts.
+
+- `2xx` → operational, with the measured latency recorded.
+- `5xx` → degraded. A reachable service failing its own health check is a real
+  signal, so it is not retried into `unknown`.
+- `4xx` (except `429`, which is retried), redirect loops, timeouts, DNS, or TLS
+  failures → `unknown` with an error note.
 
 ```yaml
 source:
@@ -194,7 +202,8 @@ br.yaml: nubank.category: unsupported category "fintech"
    `br.yaml` for local ones.
 2. Prefer an official status page or feed. Use `seraph catalog inspect <domain>`
    to probe known shapes and print a draft; review it manually. Use the adapter
-   that matches the provider; never scrape HTML or a marketing page.
+   that matches the provider; never scrape HTML or a marketing page. If the
+   service publishes only an official health endpoint, use `probe`.
 3. Add the entry with a stable, human-readable slug:
 
    ```bash

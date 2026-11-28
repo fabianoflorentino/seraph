@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for transient failures, component scoping, and per-service error handling.
 - status.io, service-specific JSON (Slack, Stripe, AWS, and GCP), and RSS
   collectors.
+- `probe` collector for official health endpoints: 2xx is operational, 5xx is
+  degraded, and 4xx or network errors are unknown, with latency recorded.
 - Initial 50-service catalog covering cloud, AI, social, streaming, gaming,
   ecommerce, payments, and messaging, with an `ai` category.
 - Catalog discovery (`catalog inspect`) with draft YAML generation and a

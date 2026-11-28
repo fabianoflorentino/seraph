@@ -27,13 +27,13 @@ type statusioSummary struct {
 	} `json:"result"`
 }
 
-func (c *Collector) fetchStatusIO(ctx context.Context, source catalog.Source) (state.Status, time.Duration, error) {
+func (c *Collector) fetchStatusIO(ctx context.Context, source catalog.Source) (observation, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("build status.io request: %w", err)
+		return observation{}, fmt.Errorf("build status.io request: %w", err)
 	}
 
 	request.Header.Set("Accept", "application/json")
@@ -43,7 +43,7 @@ func (c *Collector) fetchStatusIO(ctx context.Context, source catalog.Source) (s
 
 	response, err := c.client.Do(request)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("request status.io status: %w", err)
+		return observation{}, fmt.Errorf("request status.io status: %w", err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -51,29 +51,29 @@ func (c *Collector) fetchStatusIO(ctx context.Context, source catalog.Source) (s
 	latency := time.Since(start)
 
 	if response.StatusCode != http.StatusOK {
-		return state.StatusUnknown, 0, &httpError{code: response.StatusCode}
+		return observation{}, &httpError{code: response.StatusCode}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes+1))
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("read status.io status: %w", err)
+		return observation{}, fmt.Errorf("read status.io status: %w", err)
 	}
 
 	if len(body) > maxBodyBytes {
-		return state.StatusUnknown, 0, fmt.Errorf("status.io response is too large")
+		return observation{}, fmt.Errorf("status.io response is too large")
 	}
 
 	var summary statusioSummary
 	if err := json.Unmarshal(body, &summary); err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("decode status.io status: %w", err)
+		return observation{}, fmt.Errorf("decode status.io status: %w", err)
 	}
 
 	status, err := parseStatusIO(summary, source.Component)
 	if err != nil {
-		return state.StatusUnknown, 0, err
+		return observation{}, err
 	}
 
-	return status, latency, nil
+	return observation{status: status, latency: latency}, nil
 }
 
 func parseStatusIO(summary statusioSummary, component string) (state.Status, error) {

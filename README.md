@@ -45,8 +45,8 @@ service-specific JSON endpoints, and RSS feeds concurrently, retries transient
 failures, and fails soft per service. It merges the previous snapshot so the
 dashboard can show a 24-hour availability ranking. The catalog has 50 services
 across cloud, AI, social, streaming, gaming, ecommerce, payments, and messaging,
-including AWS and Google Cloud. `probe` sources still render as
-`unknown` with an error note until that collector lands.
+including AWS and Google Cloud. Services without a status page can be probed
+directly on an official health endpoint, recording reachability and latency.
 
 ## Privacy and data retention
 
@@ -194,9 +194,8 @@ make catalog-add CATALOG_SLUG=example CATALOG_NAME=Example CATALOG_CATEGORY=clou
 
 The command validates every pack before writing and leaves the file untouched
 on error. The schema recognizes `statuspage`, `statusio`, `rss`, `json`, and
-`probe`; `statuspage`, `statusio`, `rss`, and `json` are implemented today.
-Regions are
-`global` plus ISO 3166-1 alpha-2 codes. The full schema, validation rules, and a
+`probe`; all five source types are implemented today. Regions are `global` plus
+ISO 3166-1 alpha-2 codes. The full schema, validation rules, and a
 service-adding checklist are in [docs/CATALOG.md](docs/CATALOG.md).
 
 ## Deployment
@@ -255,7 +254,7 @@ lefthook install
 
 - **M1 (done)** — `statuspage` collector, retries, and per-service error handling.
 - **M2** — first Brazilian service, exercising regions end to end.
-- **M3** — `probe` collector for official health endpoints.
+- **M3 (done)** — `probe` collector for official health endpoints.
 - **M4 (done)** — catalog at 50 services, Brazil + global.
 - **History (done)** — 24-hour retention and availability ranking.
 - **PWA install (done)** — manifest, icons, service worker, and offline shell.

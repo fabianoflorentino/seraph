@@ -25,13 +25,13 @@ type stripeStatus struct {
 	Statuses    map[string]string `json:"statuses"`
 }
 
-func (c *Collector) fetchJSON(ctx context.Context, source catalog.Source) (state.Status, time.Duration, error) {
+func (c *Collector) fetchJSON(ctx context.Context, source catalog.Source) (observation, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("build json status request: %w", err)
+		return observation{}, fmt.Errorf("build json status request: %w", err)
 	}
 
 	request.Header.Set("Accept", "application/json")
@@ -41,7 +41,7 @@ func (c *Collector) fetchJSON(ctx context.Context, source catalog.Source) (state
 
 	response, err := c.client.Do(request)
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("request json status: %w", err)
+		return observation{}, fmt.Errorf("request json status: %w", err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -49,24 +49,24 @@ func (c *Collector) fetchJSON(ctx context.Context, source catalog.Source) (state
 	latency := time.Since(start)
 
 	if response.StatusCode != http.StatusOK {
-		return state.StatusUnknown, 0, &httpError{code: response.StatusCode}
+		return observation{}, &httpError{code: response.StatusCode}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes+1))
 	if err != nil {
-		return state.StatusUnknown, 0, fmt.Errorf("read json status: %w", err)
+		return observation{}, fmt.Errorf("read json status: %w", err)
 	}
 
 	if len(body) > maxBodyBytes {
-		return state.StatusUnknown, 0, fmt.Errorf("json status response is too large")
+		return observation{}, fmt.Errorf("json status response is too large")
 	}
 
 	status, err := parseJSONStatus(source.Format, body, c.now())
 	if err != nil {
-		return state.StatusUnknown, 0, err
+		return observation{}, err
 	}
 
-	return status, latency, nil
+	return observation{status: status, latency: latency}, nil
 }
 
 func parseJSONStatus(format string, body []byte, now time.Time) (state.Status, error) {

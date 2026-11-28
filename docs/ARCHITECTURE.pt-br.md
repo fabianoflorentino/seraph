@@ -42,7 +42,7 @@ Restrições de projeto:
 | Catálogo     | `internal/catalog`           | Carregar, validar e mesclar packs YAML.           |
 | Estado       | `internal/state`             | Schema do snapshot, escrita atômica, leitura.     |
 | Config       | `internal/config`            | Arquivo + ambiente `SERAPH_*` + flags.            |
-| Coletores    | `internal/collector`         | Observações de status page, status.io, JSON e RSS. |
+| Coletores    | `internal/collector`         | Observações de status page, status.io, JSON, RSS e probe. |
 | Site         | `site/`                      | Site Hugo: painel, i18n, favoritos.               |
 | Dispatcher   | `cloudflare/`                | Cron de cinco minutos → `workflow_dispatch`.      |
 | CI/CD        | `.github/workflows/`          | Lint, testes, cobertura, build, deploy do Pages.  |
@@ -93,7 +93,12 @@ publicar. Detalhes e overrides: [DEVELOPMENT.pt-br.md](DEVELOPMENT.pt-br.md).
 incrementam o número; leitores rejeitam versões desconhecidas com
 `ErrUnsupportedSchema`. Cada serviço traz status, regiões, horário da
 observação, latência opcional, erro opcional, `official_url` e `status_url`
-opcionais, além de um histórico. A CLI mescla o snapshot anterior, limita cada
+opcionais, além de um histórico. Quando um serviço está degradado ou em queda,
+ele também traz um `incident` opcional com o resumo oficial, impacto, link
+oficial, horários de início e fim, componentes afetados e um tipo
+(`maintenance` para janelas programadas), para o painel mostrar o escopo, há
+quanto tempo o problema dura e se é um incidente ou manutenção programada. A CLI
+mescla o snapshot anterior, limita cada
 série a 288 pontos (cerca de 24h a cada cinco minutos) e o painel calcula um
 ranking de disponibilidade de 24h a partir desses pontos. O painel usa
 `status_url` como link do card quando presente, com fallback para `official_url`.
@@ -122,7 +127,6 @@ conta fica para uma fase opt-in posterior.
 
 ## Roadmap
 
-1. `internal/collector`: implementação de probe para endpoints oficiais de saúde.
-2. Notificações PWA para favoritos (a instalação já está implementada).
-3. Comparação de latência por região (múltiplos locais de sondagem).
-4. Ampliar catálogo verificado e cobertura de regiões.
+1. Notificações PWA para favoritos (a instalação já está implementada).
+2. Comparação de latência por região (múltiplos locais de sondagem).
+3. Ampliar catálogo verificado e cobertura de regiões.
