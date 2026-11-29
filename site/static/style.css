@@ -1179,6 +1179,49 @@ main {
   overflow-wrap: anywhere;
 }
 
+.incident-updates {
+  margin: 0.6rem 0 0;
+  padding: 0 0 0 0.7rem;
+  border-left: 1px solid rgba(148, 163, 184, 0.25);
+  list-style: none;
+}
+
+.incident-update {
+  position: relative;
+  margin: 0 0 0.55rem;
+}
+
+.incident-update::before {
+  content: "";
+  position: absolute;
+  left: -0.86rem;
+  top: 0.33rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.6);
+}
+
+.incident-update:last-child {
+  margin-bottom: 0;
+}
+
+.incident-update-meta {
+  display: block;
+  color: var(--muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.incident-update-body {
+  margin: 0.15rem 0 0;
+  color: var(--text);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .incident-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1473,4 +1516,111 @@ footer a {
   .toast {
     transition: none;
   }
+}
+
+.palette {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 1rem 1rem;
+}
+
+.palette-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.7);
+  backdrop-filter: blur(2px);
+}
+
+.palette-panel {
+  position: relative;
+  width: min(36rem, 100%);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  background: #0b1220;
+  box-shadow: var(--shadow-card), var(--highlight);
+  overflow: hidden;
+}
+
+.palette-input {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--card-border);
+  background: transparent;
+  color: var(--text);
+  font-size: 1rem;
+  outline: none;
+}
+
+.palette-list {
+  max-height: min(50vh, 24rem);
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.palette-item.is-active,
+.palette-item:hover {
+  background: rgba(246, 211, 101, 0.1);
+}
+
+.palette-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--unknown);
+}
+
+.palette-dot--operational {
+  background: var(--operational);
+}
+
+.palette-dot--degraded {
+  background: var(--degraded);
+}
+
+.palette-dot--major {
+  background: var(--major);
+}
+
+.palette-name {
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.palette-empty {
+  margin: 0;
+  padding: 1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.card--selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

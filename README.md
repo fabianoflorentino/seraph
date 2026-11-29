@@ -31,6 +31,13 @@ care about. seraph inverts that:
 - **At a glance** — overview cards, operational/attention/outage filters,
   collapsible categories, and a 24-hour availability ranking once history
   builds up.
+- **Incident context** — degraded/outage cards show the official incident
+  summary, a timeline of recent updates, impact, scope, and duration, with a
+  link to the provider incident, plus per-card 24-hour availability.
+- **Fast navigation** — `/` focuses search, `Ctrl/Cmd+K` opens a command palette,
+  and `j`/`k` move between cards (`i` expands, `s` favorites, `Enter` opens
+  status); the current region, view, filter, and search are encoded in the URL.
+  The tab title and favicon also flag active incidents.
 - **Installable** — PWA shell with an offline fallback; notifications come
   later.
 - **Yours** — unlimited favorites and named collections per region, stored only

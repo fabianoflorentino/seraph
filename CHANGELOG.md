@@ -71,6 +71,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   announced through an `aria-live` region.
 - `/` focuses search, `Esc` clears it, and the header shows a refresh countdown
   that pauses when the tab is hidden.
+- Incident timeline with the recent official updates (status, body, and time).
+- Tab title and favicon flag active incidents.
+- Shareable view state: region, view, status filter, and search are encoded in
+  the URL.
+- Per-card 24-hour availability shown next to latency.
+- `Ctrl/Cmd+K` command palette and `j`/`k` card navigation (`i` expands the
+  incident, `s` favorites, `Enter` opens the status page).
 
 ### Changed
 

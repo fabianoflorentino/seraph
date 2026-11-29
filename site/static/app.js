@@ -30,6 +30,7 @@
     "gov",
   ];
   const STATUS_RANK = { major: 0, degraded: 1, unknown: 2, operational: 3 };
+  const STATUS_FILTERS = new Set(["operational", "attention", "outage", "changed"]);
   const AVAILABILITY_WINDOW_MS = 24 * 60 * 60 * 1000;
   const MIN_AVAILABILITY_POINTS = 3;
   const STALE_AFTER_MS = 20 * 60 * 1000;
@@ -57,10 +58,15 @@
     countdownTimer: null,
     nextRefreshAt: 0,
     pendingHash: false,
+    selectedSlug: "",
+    paletteOpen: false,
+    paletteIndex: -1,
+    paletteResults: [],
   };
 
   const els = {
     langToggle: document.getElementById("lang-toggle"),
+    favicon: document.querySelector('link[rel="icon"]'),
     refresh: document.getElementById("refresh"),
     meta: document.getElementById("update-meta"),
     search: document.getElementById("search"),
@@ -90,6 +96,10 @@
     collectionNew: document.getElementById("collection-new"),
     collectionRename: document.getElementById("collection-rename"),
     collectionDelete: document.getElementById("collection-delete"),
+    palette: document.getElementById("palette"),
+    paletteInput: document.getElementById("palette-input"),
+    paletteList: document.getElementById("palette-list"),
+    paletteEmpty: document.getElementById("palette-empty"),
   };
 
   function readStore(key) {
@@ -106,6 +116,66 @@
     } catch {
       /* storage may be unavailable in private mode */
     }
+  }
+
+  function readViewState() {
+    const params = new URLSearchParams(window.location.search);
+
+    return {
+      region: params.get("region"),
+      view: params.get("view"),
+      filter: params.get("filter"),
+      query: params.get("q"),
+    };
+  }
+
+  function syncURL() {
+    const params = new URLSearchParams();
+
+    if (state.region && state.region !== "global") {
+      params.set("region", state.region);
+    }
+
+    if (state.view === "favorites") {
+      params.set("view", "favorites");
+    }
+
+    if (STATUS_FILTERS.has(state.statusFilter)) {
+      params.set("filter", state.statusFilter);
+    }
+
+    if (state.query.trim()) {
+      params.set("q", state.query.trim());
+    }
+
+    const search = params.toString();
+    const url = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
+
+    try {
+      window.history.replaceState(null, "", url);
+    } catch {
+      /* history may be unavailable in some embeddings */
+    }
+  }
+
+  function applyURLState() {
+    const urlState = readViewState();
+    const region = urlState.region || "global";
+    const view = urlState.view === "favorites" ? "favorites" : "all";
+    const filter = STATUS_FILTERS.has(urlState.filter) ? urlState.filter : "";
+    const query = urlState.query ?? "";
+
+    if (region === state.region && view === state.view && filter === state.statusFilter && query === state.query) {
+      return;
+    }
+
+    state.region = region;
+    state.view = view;
+    state.statusFilter = filter;
+    state.query = query;
+    els.search.value = state.query;
+
+    renderWithTransition();
   }
 
   function collectionServices(items) {
@@ -893,6 +963,97 @@
     return dict[key] ? t(key) : impact || t("status_unknown");
   }
 
+  function updateStatusLabel(status) {
+    const key = `update_${status}`;
+    const dict = I18N[state.lang] || {};
+
+    return dict[key] ? t(key) : status;
+  }
+
+  const faviconCanvas = document.createElement("canvas");
+  faviconCanvas.width = 64;
+  faviconCanvas.height = 64;
+
+  let faviconImage = null;
+  let faviconKey = "";
+
+  function loadFavicon() {
+    faviconImage = new Image();
+    faviconImage.onload = () => {
+      faviconKey = "";
+      renderDocumentState();
+    };
+    faviconImage.src = "favicon.svg";
+  }
+
+  function statusColor(status) {
+    switch (status) {
+      case "major":
+        return "#f87171";
+      case "degraded":
+        return "#fbbf24";
+      default:
+        return null;
+    }
+  }
+
+  function paintFavicon(status) {
+    const key = status || "none";
+    if (key === faviconKey) {
+      return;
+    }
+
+    faviconKey = key;
+
+    if (!els.favicon) {
+      return;
+    }
+
+    if (!faviconImage) {
+      if (!status) {
+        els.favicon.href = "favicon.svg";
+      }
+
+      return;
+    }
+
+    const context = faviconCanvas.getContext("2d");
+    if (!context) {
+      return;
+    }
+
+    context.clearRect(0, 0, 64, 64);
+    context.drawImage(faviconImage, 0, 0, 64, 64);
+
+    const color = statusColor(status);
+    if (color) {
+      context.beginPath();
+      context.arc(49, 15, 12, 0, Math.PI * 2);
+      context.fillStyle = color;
+      context.fill();
+      context.lineWidth = 4;
+      context.strokeStyle = "#0b0f17";
+      context.stroke();
+    }
+
+    els.favicon.href = faviconCanvas.toDataURL("image/png");
+  }
+
+  function renderDocumentState() {
+    const services = scopedServices();
+    const attention = services.filter(
+      (service) => service.status === "major" || service.status === "degraded",
+    ).length;
+    const major = services.some((service) => service.status === "major");
+    const degraded = services.some((service) => service.status === "degraded");
+
+    document.title = attention > 0
+      ? `(${attention}) seraph · status board`
+      : "seraph · status board";
+
+    paintFavicon(major ? "major" : degraded ? "degraded" : null);
+  }
+
   let toastTimer = null;
 
   function toast(message) {
@@ -965,6 +1126,7 @@
     }
 
     if (needsRender) {
+      syncURL();
       render();
     }
 
@@ -1062,8 +1224,248 @@
     updateCountdown();
   }
 
+  function allServices() {
+    return state.snapshot?.services || [];
+  }
+
+  function paletteItem(service, index) {
+    const item = document.createElement("li");
+    item.className = "palette-item";
+    item.id = `palette-option-${index}`;
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", "false");
+    item.dataset.slug = service.slug;
+
+    const dot = document.createElement("span");
+    dot.className = `palette-dot palette-dot--${service.status || "unknown"}`;
+    dot.setAttribute("aria-hidden", "true");
+
+    const name = document.createElement("span");
+    name.className = "palette-name";
+    name.textContent = service.name;
+
+    const meta = document.createElement("span");
+    meta.className = "palette-meta";
+    meta.textContent = `${categoryLabel(service.category)} · ${statusLabel(service.status)}`;
+
+    item.append(dot, name, meta);
+    item.addEventListener("click", () => selectPalette(index));
+
+    return item;
+  }
+
+  function renderPalette(query) {
+    const term = query.trim().toLowerCase();
+    const results = allServices()
+      .filter((service) => {
+        if (!term) {
+          return true;
+        }
+
+        return `${service.name} ${service.slug} ${categoryLabel(service.category)}`
+          .toLowerCase()
+          .includes(term);
+      })
+      .slice(0, 8);
+
+    state.paletteResults = results;
+    state.paletteIndex = results.length > 0 ? 0 : -1;
+
+    els.paletteList.replaceChildren(...results.map((service, index) => paletteItem(service, index)));
+    els.paletteEmpty.hidden = results.length > 0;
+    updatePaletteActive();
+  }
+
+  function updatePaletteActive() {
+    const items = [...els.paletteList.children];
+
+    items.forEach((item, index) => {
+      const active = index === state.paletteIndex;
+      item.setAttribute("aria-selected", String(active));
+      item.classList.toggle("is-active", active);
+    });
+
+    const active = items[state.paletteIndex];
+    if (active) {
+      els.paletteInput.setAttribute("aria-activedescendant", active.id);
+      active.scrollIntoView({ block: "nearest" });
+    } else {
+      els.paletteInput.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function movePalette(delta) {
+    const count = state.paletteResults.length;
+    if (count === 0) {
+      return;
+    }
+
+    state.paletteIndex = (state.paletteIndex + delta + count) % count;
+    updatePaletteActive();
+  }
+
+  function selectPalette(index) {
+    const service = state.paletteResults[index];
+    if (!service) {
+      return;
+    }
+
+    closePalette();
+    window.location.hash = service.slug;
+
+    if (!applyDeepLink()) {
+      state.selectedSlug = service.slug;
+      applySelection(true);
+    }
+  }
+
+  function openPalette() {
+    if (!state.snapshot || !els.palette) {
+      return;
+    }
+
+    state.paletteOpen = true;
+    els.palette.hidden = false;
+    els.paletteInput.value = "";
+    renderPalette("");
+    els.paletteInput.focus();
+  }
+
+  function closePalette() {
+    if (!state.paletteOpen) {
+      return;
+    }
+
+    state.paletteOpen = false;
+    els.palette.hidden = true;
+    els.paletteInput.value = "";
+    els.paletteInput.removeAttribute("aria-activedescendant");
+  }
+
+  function handlePaletteKey(event) {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        event.stopPropagation();
+        movePalette(1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        event.stopPropagation();
+        movePalette(-1);
+        break;
+      case "Enter":
+        event.preventDefault();
+        event.stopPropagation();
+        selectPalette(state.paletteIndex);
+        break;
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        closePalette();
+        break;
+      case "Tab":
+        event.preventDefault();
+        event.stopPropagation();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function visibleCards() {
+    return [...els.groups.querySelectorAll(".card[data-slug]")]
+      .filter((card) => card.offsetParent !== null);
+  }
+
+  function applySelection(scroll) {
+    for (const card of els.groups.querySelectorAll(".card--selected")) {
+      card.classList.remove("card--selected");
+    }
+
+    if (!state.selectedSlug) {
+      return;
+    }
+
+    const card = document.querySelector(`.card[data-slug="${CSS.escape(state.selectedSlug)}"]`);
+    if (!card) {
+      state.selectedSlug = "";
+      return;
+    }
+
+    card.classList.add("card--selected");
+
+    if (scroll) {
+      card.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "nearest" });
+    }
+  }
+
+  function moveSelection(delta) {
+    const cards = visibleCards();
+    if (cards.length === 0) {
+      return;
+    }
+
+    const slugs = cards.map((card) => card.dataset.slug);
+    const current = slugs.indexOf(state.selectedSlug);
+    const next = current < 0
+      ? (delta > 0 ? 0 : slugs.length - 1)
+      : (current + delta + slugs.length) % slugs.length;
+
+    state.selectedSlug = slugs[next];
+    applySelection(true);
+  }
+
+  function selectedCard() {
+    if (!state.selectedSlug) {
+      return null;
+    }
+
+    return document.querySelector(`.card[data-slug="${CSS.escape(state.selectedSlug)}"]`);
+  }
+
+  function openSelected() {
+    const link = selectedCard()?.querySelector(".card-link");
+    if (link) {
+      window.open(link.href, "_blank", "noopener");
+    }
+  }
+
+  function toggleSelectedIncident() {
+    selectedCard()?.querySelector(".incident-toggle")?.click();
+  }
+
+  function toggleSelectedFavorite() {
+    selectedCard()?.querySelector(".star")?.click();
+  }
+
   function handleShortcut(event) {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+    if (event.defaultPrevented) {
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+
+      if (state.paletteOpen) {
+        closePalette();
+      } else {
+        openPalette();
+      }
+
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+
+    if (state.paletteOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closePalette();
+      }
+
       return;
     }
 
@@ -1086,15 +1488,64 @@
     if (event.key === "Escape") {
       hideIncidentTooltip();
 
+      if (state.selectedSlug) {
+        state.selectedSlug = "";
+        applySelection(false);
+      }
+
       if (els.search.value) {
         els.search.value = "";
         state.query = "";
+        syncURL();
         renderGroups();
       }
 
       if (target === els.search) {
         els.search.blur();
       }
+
+      return;
+    }
+
+    if (typing) {
+      return;
+    }
+
+    if (event.key === "j" || (event.key === "ArrowDown" && state.selectedSlug)) {
+      event.preventDefault();
+      moveSelection(1);
+
+      return;
+    }
+
+    if (event.key === "k" || (event.key === "ArrowUp" && state.selectedSlug)) {
+      event.preventDefault();
+      moveSelection(-1);
+
+      return;
+    }
+
+    if (!state.selectedSlug) {
+      return;
+    }
+
+    if (event.key === "Enter" && (target === document.body || target === document.documentElement)) {
+      event.preventDefault();
+      openSelected();
+
+      return;
+    }
+
+    if (event.key === "i") {
+      event.preventDefault();
+      toggleSelectedIncident();
+
+      return;
+    }
+
+    if (event.key === "s") {
+      event.preventDefault();
+      toggleSelectedFavorite();
     }
   }
 
@@ -1262,6 +1713,41 @@
       panel.append(line);
     }
 
+    if (Array.isArray(incident.updates) && incident.updates.length > 0) {
+      const updates = document.createElement("ol");
+      updates.className = "incident-updates";
+
+      for (const update of incident.updates) {
+        const item = document.createElement("li");
+        item.className = "incident-update";
+
+        const stamp = document.createElement("span");
+        stamp.className = "incident-update-meta";
+
+        const bits = [];
+        if (update.at) {
+          bits.push(formatTime(update.at));
+        }
+        if (update.status) {
+          bits.push(updateStatusLabel(update.status));
+        }
+        stamp.textContent = bits.join(" · ");
+
+        item.append(stamp);
+
+        if (update.body) {
+          const body = document.createElement("p");
+          body.className = "incident-update-body";
+          body.textContent = update.body;
+          item.append(body);
+        }
+
+        updates.append(item);
+      }
+
+      panel.append(updates);
+    }
+
     toggle.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1354,6 +1840,11 @@
     const parts = [];
     if (typeof service.latency_ms === "number" && service.latency_ms > 0) {
       parts.push(`${t("latency")}: ${service.latency_ms} ms`);
+    }
+
+    const availability = availabilityFor(service, snapshotNow());
+    if (availability) {
+      parts.push(t("availability24h", { percent: formatAvailability(availability.availability) }));
     }
 
     parts.push(`${t("checked")}: ${formatTime(service.observed_at)}`);
@@ -1727,6 +2218,7 @@
       saveCollapsed();
     }
 
+    syncURL();
     renderWithTransition();
   }
 
@@ -1736,6 +2228,7 @@
     }
 
     state.statusFilter = "";
+    syncURL();
     renderWithTransition();
   }
 
@@ -1748,29 +2241,52 @@
     document.startViewTransition(render);
   }
 
-  function renderAvailability() {
+  function snapshotNow() {
     const generated = Date.parse(state.snapshot?.generated_at || "");
-    const now = Number.isNaN(generated) ? Date.now() : generated;
+
+    return Number.isNaN(generated) ? Date.now() : generated;
+  }
+
+  function availabilityFor(service, now) {
     const cutoff = now - AVAILABILITY_WINDOW_MS;
+    const points = (service.points || []).filter((point) => {
+      const at = Date.parse(point.at);
+      return !Number.isNaN(at) && at >= cutoff && at <= now + 60_000;
+    });
+
+    if (points.length < MIN_AVAILABILITY_POINTS) {
+      return null;
+    }
+
+    const operational = points.filter((point) => point.status === "operational").length;
+
+    return {
+      points: points.length,
+      pointsData: points,
+      availability: (operational / points.length) * 100,
+    };
+  }
+
+  function formatAvailability(value) {
+    return value >= 100 ? "100" : value.toFixed(1);
+  }
+
+  function renderAvailability() {
+    const now = snapshotNow();
 
     const ranked = scopedServices()
       .map((service) => {
-        const points = (service.points || []).filter((point) => {
-          const at = Date.parse(point.at);
-          return !Number.isNaN(at) && at >= cutoff && at <= now + 60_000;
-        });
+        const stats = availabilityFor(service, now);
 
-        if (points.length < MIN_AVAILABILITY_POINTS) {
+        if (!stats) {
           return null;
         }
 
-        const operational = points.filter((point) => point.status === "operational").length;
-
         return {
           service,
-          points: points.length,
-          pointsData: points,
-          availability: (operational / points.length) * 100,
+          points: stats.points,
+          pointsData: stats.pointsData,
+          availability: stats.availability,
         };
       })
       .filter(Boolean)
@@ -1827,9 +2343,7 @@
 
     const value = document.createElement("strong");
     value.className = "availability-value";
-    value.textContent = availability >= 100
-      ? "100%"
-      : `${availability.toFixed(1)}%`;
+    value.textContent = `${formatAvailability(availability)}%`;
 
     row.append(rank, info, history, value);
 
@@ -1904,9 +2418,11 @@
   function render() {
     renderRegions();
     renderGroups();
+    applySelection(false);
     renderIncidents();
     renderAvailability();
     renderFavoritesTools();
+    renderDocumentState();
 
     const generated = state.snapshot?.generated_at;
     const absolute = formatTime(generated);
@@ -2009,6 +2525,7 @@
 
     els.search.addEventListener("input", (event) => {
       state.query = event.target.value;
+      syncURL();
       renderGroups();
     });
 
@@ -2040,6 +2557,16 @@
     els.collectionRename.addEventListener("click", renameCollection);
     els.collectionDelete.addEventListener("click", deleteCollection);
 
+    els.paletteInput.addEventListener("input", (event) => {
+      renderPalette(event.target.value);
+    });
+    els.paletteInput.addEventListener("keydown", handlePaletteKey);
+    els.palette.addEventListener("click", (event) => {
+      if (event.target.closest("[data-palette-close]")) {
+        closePalette();
+      }
+    });
+
     const updateBackToTop = () => {
       const visible = window.scrollY > 480;
       els.backToTop.classList.toggle("show", visible);
@@ -2058,6 +2585,7 @@
 
       state.region = button.dataset.region;
       writeStore(STORAGE.region, state.region);
+      syncURL();
       render();
     });
 
@@ -2067,6 +2595,7 @@
 
       state.view = button.dataset.view;
       writeStore(STORAGE.view, state.view);
+      syncURL();
       render();
     });
 
@@ -2090,6 +2619,7 @@
 
     document.addEventListener("keydown", handleShortcut);
     window.addEventListener("hashchange", requestDeepLink);
+    window.addEventListener("popstate", applyURLState);
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
@@ -2100,9 +2630,17 @@
   }
 
   function init() {
+    const urlState = readViewState();
+
     state.lang = detectLanguage();
-    state.region = readStore(STORAGE.region) || "global";
-    state.view = readStore(STORAGE.view) === "favorites" ? "favorites" : "all";
+    state.region = urlState.region || readStore(STORAGE.region) || "global";
+    state.view = urlState.view === "favorites"
+      ? "favorites"
+      : urlState.view === "all"
+        ? "all"
+        : (readStore(STORAGE.view) === "favorites" ? "favorites" : "all");
+    state.statusFilter = STATUS_FILTERS.has(urlState.filter) ? urlState.filter : "";
+    state.query = urlState.query ?? "";
     state.collections = loadCollections();
     state.activeCollection = readStore(STORAGE.activeCollection) || state.collections[0].id;
     if (!state.collections.some((collection) => collection.id === state.activeCollection)) {
@@ -2120,6 +2658,7 @@
     applySharedFavorites();
     state.nextRefreshAt = Date.now() + REFRESH_MS;
     startCountdown();
+    loadFavicon();
     render();
     refresh();
 
