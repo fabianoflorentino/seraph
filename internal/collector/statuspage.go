@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,22 +31,30 @@ type statuspageComponent struct {
 }
 
 type statuspageIncident struct {
-	Name       string                `json:"name"`
-	Impact     string                `json:"impact"`
-	Status     string                `json:"status"`
-	StartedAt  string                `json:"started_at"`
-	Shortlink  string                `json:"shortlink"`
-	Components []statuspageComponent `json:"components"`
+	Name            string                `json:"name"`
+	Impact          string                `json:"impact"`
+	Status          string                `json:"status"`
+	StartedAt       string                `json:"started_at"`
+	Shortlink       string                `json:"shortlink"`
+	Components      []statuspageComponent `json:"components"`
+	IncidentUpdates []statuspageUpdate    `json:"incident_updates"`
 }
 
 type statuspageMaintenance struct {
-	Name           string                `json:"name"`
-	Status         string                `json:"status"`
-	Impact         string                `json:"impact"`
-	ScheduledFor   string                `json:"scheduled_for"`
-	ScheduledUntil string                `json:"scheduled_until"`
-	Shortlink      string                `json:"shortlink"`
-	Components     []statuspageComponent `json:"components"`
+	Name            string                `json:"name"`
+	Status          string                `json:"status"`
+	Impact          string                `json:"impact"`
+	ScheduledFor    string                `json:"scheduled_for"`
+	ScheduledUntil  string                `json:"scheduled_until"`
+	Shortlink       string                `json:"shortlink"`
+	Components      []statuspageComponent `json:"components"`
+	IncidentUpdates []statuspageUpdate    `json:"incident_updates"`
+}
+
+type statuspageUpdate struct {
+	Status    string `json:"status"`
+	Body      string `json:"body"`
+	CreatedAt string `json:"created_at"`
 }
 
 type statuspageSummary struct {
@@ -197,6 +206,7 @@ func incidentFrom(incident statuspageIncident) *state.Incident {
 		URL:        strings.TrimSpace(incident.Shortlink),
 		StartedAt:  incidentStart(incident.StartedAt),
 		Components: incidentComponentNames(incident.Components),
+		Updates:    incidentUpdatesFrom(incident.IncidentUpdates),
 	}
 }
 
@@ -261,7 +271,53 @@ func maintenanceFrom(maintenance statuspageMaintenance) *state.Incident {
 		StartedAt:  incidentStart(maintenance.ScheduledFor),
 		EndsAt:     incidentStart(maintenance.ScheduledUntil),
 		Components: incidentComponentNames(maintenance.Components),
+		Updates:    incidentUpdatesFrom(maintenance.IncidentUpdates),
 	}
+}
+
+const maxIncidentUpdates = 5
+
+// incidentUpdatesFrom keeps the most recent official updates, newest first.
+func incidentUpdatesFrom(updates []statuspageUpdate) []state.IncidentUpdate {
+	parsed := make([]state.IncidentUpdate, 0, len(updates))
+
+	for _, update := range updates {
+		body := strings.TrimSpace(update.Body)
+		status := strings.ToLower(strings.TrimSpace(update.Status))
+
+		if body == "" && status == "" {
+			continue
+		}
+
+		parsed = append(parsed, state.IncidentUpdate{
+			Status: status,
+			Body:   body,
+			At:     incidentStart(update.CreatedAt),
+		})
+	}
+
+	sort.SliceStable(parsed, func(i, j int) bool {
+		left, right := parsed[i].At, parsed[j].At
+
+		switch {
+		case left == nil:
+			return false
+		case right == nil:
+			return true
+		default:
+			return left.After(*right)
+		}
+	})
+
+	if len(parsed) > maxIncidentUpdates {
+		parsed = parsed[:maxIncidentUpdates]
+	}
+
+	if len(parsed) == 0 {
+		return nil
+	}
+
+	return parsed
 }
 
 func incidentStart(raw string) *time.Time {

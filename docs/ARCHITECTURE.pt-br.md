@@ -95,9 +95,10 @@ incrementam o número; leitores rejeitam versões desconhecidas com
 observação, latência opcional, erro opcional, `official_url` e `status_url`
 opcionais, além de um histórico. Quando um serviço está degradado ou em queda,
 ele também traz um `incident` opcional com o resumo oficial, impacto, link
-oficial, horários de início e fim, componentes afetados e um tipo
-(`maintenance` para janelas programadas), para o painel mostrar o escopo, há
-quanto tempo o problema dura e se é um incidente ou manutenção programada. A CLI
+oficial, horários de início e fim, componentes afetados, um tipo
+(`maintenance` para janelas programadas) e até cinco atualizações oficiais
+recentes, para o painel mostrar o escopo, a linha do tempo, há quanto tempo o
+problema dura e se é um incidente ou manutenção programada. A CLI
 mescla o snapshot anterior, limita cada
 série a 288 pontos (cerca de 24h a cada cinco minutos) e o painel calcula um
 ranking de disponibilidade de 24h a partir desses pontos. O painel usa

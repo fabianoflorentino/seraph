@@ -39,13 +39,21 @@ type Point struct {
 // Incident summarizes the official incident behind a degraded or major status.
 // It lets the dashboard show how long the problem has run and what it affects.
 type Incident struct {
-	Kind       string     `json:"kind,omitempty"`
-	Summary    string     `json:"summary,omitempty"`
-	Impact     string     `json:"impact,omitempty"`
-	URL        string     `json:"url,omitempty"`
-	StartedAt  *time.Time `json:"started_at,omitempty"`
-	EndsAt     *time.Time `json:"ends_at,omitempty"`
-	Components []string   `json:"components,omitempty"`
+	Kind       string           `json:"kind,omitempty"`
+	Summary    string           `json:"summary,omitempty"`
+	Impact     string           `json:"impact,omitempty"`
+	URL        string           `json:"url,omitempty"`
+	StartedAt  *time.Time       `json:"started_at,omitempty"`
+	EndsAt     *time.Time       `json:"ends_at,omitempty"`
+	Components []string         `json:"components,omitempty"`
+	Updates    []IncidentUpdate `json:"updates,omitempty"`
+}
+
+// IncidentUpdate is one official update posted on an incident or maintenance.
+type IncidentUpdate struct {
+	Status string     `json:"status,omitempty"`
+	Body   string     `json:"body,omitempty"`
+	At     *time.Time `json:"at,omitempty"`
 }
 
 // Service is one service entry in a snapshot.

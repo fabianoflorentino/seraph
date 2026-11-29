@@ -97,9 +97,9 @@ service carries status, region membership, observation time, optional latency,
 optional error, optional `official_url` and `status_url`, and a history series.
 When a service is degraded or in outage it also carries an optional `incident`
 with the official summary, impact, official link, start and end times, affected
-components, and a kind (`maintenance` for scheduled windows), so the dashboard
-can show the scope, how long the problem has run, and whether it is an incident
-or planned maintenance. The CLI merges the previous snapshot, caps each series at 288 points (about 24h
+components, a kind (`maintenance` for scheduled windows), and up to five recent
+official updates, so the dashboard can show the scope, timeline, how long the
+problem has run, and whether it is an incident or planned maintenance. The CLI merges the previous snapshot, caps each series at 288 points (about 24h
 at five-minute cadence), and the dashboard computes a 24-hour availability
 ranking from those points. The dashboard links cards to `status_url` when
 present, falling back to `official_url`. It treats every field as optional

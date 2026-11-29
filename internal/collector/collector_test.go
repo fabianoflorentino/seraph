@@ -625,6 +625,95 @@ func TestCollectorReportsStatuspageMaintenance(t *testing.T) {
 	}
 }
 
+func TestCollectorReportsIncidentUpdates(t *testing.T) {
+	t.Parallel()
+
+	at := func(value string) *time.Time {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("parse %q: %v", value, err)
+		}
+
+		return &parsed
+	}
+
+	tests := []struct {
+		name string
+		body string
+		want []state.IncidentUpdate
+	}{
+		{
+			name: "keeps five newest, newest first",
+			body: `{"status":{"indicator":"minor"},"incidents":[{"name":"x","impact":"minor","status":"identified","started_at":"2026-11-18T01:00:00Z","incident_updates":[
+				{"status":"investigating","body":"one","created_at":"2026-11-18T01:00:00Z"},
+				{"status":"identified","body":"two","created_at":"2026-11-18T02:00:00Z"},
+				{"status":"monitoring","body":"three","created_at":"2026-11-18T03:00:00Z"},
+				{"status":"monitoring","body":"four","created_at":"2026-11-18T04:00:00Z"},
+				{"status":"monitoring","body":"five","created_at":"2026-11-18T05:00:00Z"},
+				{"status":"monitoring","body":"six","created_at":"2026-11-18T06:00:00Z"}
+			]}]}`,
+			want: []state.IncidentUpdate{
+				{Status: "monitoring", Body: "six", At: at("2026-11-18T06:00:00Z")},
+				{Status: "monitoring", Body: "five", At: at("2026-11-18T05:00:00Z")},
+				{Status: "monitoring", Body: "four", At: at("2026-11-18T04:00:00Z")},
+				{Status: "monitoring", Body: "three", At: at("2026-11-18T03:00:00Z")},
+				{Status: "identified", Body: "two", At: at("2026-11-18T02:00:00Z")},
+			},
+		},
+		{
+			name: "skips updates without body or status",
+			body: `{"status":{"indicator":"minor"},"incidents":[{"name":"x","impact":"minor","status":"identified","incident_updates":[
+				{"status":"","body":"","created_at":"2026-11-18T01:00:00Z"},
+				{"status":"identified","body":"real","created_at":"2026-11-18T02:00:00Z"}
+			]}]}`,
+			want: []state.IncidentUpdate{
+				{Status: "identified", Body: "real", At: at("2026-11-18T02:00:00Z")},
+			},
+		},
+		{
+			name: "invalid time sorts last",
+			body: `{"status":{"indicator":"minor"},"incidents":[{"name":"x","impact":"minor","status":"identified","incident_updates":[
+				{"status":"identified","body":"bad clock","created_at":"not-a-time"},
+				{"status":"identified","body":"good clock","created_at":"2026-11-18T02:00:00Z"}
+			]}]}`,
+			want: []state.IncidentUpdate{
+				{Status: "identified", Body: "good clock", At: at("2026-11-18T02:00:00Z")},
+				{Status: "identified", Body: "bad clock"},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := statusServer(t, test.body)
+			result := collectOne(t, service("github", server.URL, ""))
+
+			if result.Incident == nil {
+				t.Fatal("Incident is nil")
+			}
+
+			if len(result.Incident.Updates) != len(test.want) {
+				t.Fatalf("Updates = %d, want %d", len(result.Incident.Updates), len(test.want))
+			}
+
+			for index, want := range test.want {
+				got := result.Incident.Updates[index]
+
+				if got.Status != want.Status || got.Body != want.Body {
+					t.Errorf("Updates[%d] = %+v, want %+v", index, got, want)
+				}
+
+				if (got.At == nil) != (want.At == nil) ||
+					(got.At != nil && !got.At.Equal(*want.At)) {
+					t.Errorf("Updates[%d].At = %v, want %v", index, got.At, want.At)
+				}
+			}
+		})
+	}
+}
+
 func TestCollectorPreservesOrderAndIsolatesFailures(t *testing.T) {
 	t.Parallel()
 
