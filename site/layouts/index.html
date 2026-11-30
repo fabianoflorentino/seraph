@@ -54,17 +54,29 @@
       </div>
 
       <div id="regions" class="regions" role="group" data-i18n-aria="regions" aria-label="Region"></div>
+    </section>
 
-      <label class="sort">
-        <span class="sr-only" data-i18n="sortLabel">Sort by</span>
-        <select id="sort" class="sort-select">
-          <option value="status" data-i18n="sortStatus">Status</option>
-          <option value="name" data-i18n="sortName">Name</option>
-          <option value="latency" data-i18n="sortLatency">Latency</option>
-          <option value="availability" data-i18n="sortAvailability">Availability</option>
-          <option value="changed" data-i18n="sortChanged">Recently changed</option>
-        </select>
-      </label>
+    <section class="prefilters">
+      <div id="status-filters" class="filter-switch" role="group" data-i18n-aria="statusFiltersLabel" aria-label="Status filters">
+        <button type="button" data-filter="" aria-pressed="true" data-i18n="filterAll">All</button>
+        <button type="button" data-filter="operational" aria-pressed="false" data-i18n="overviewOperational">Operational</button>
+        <button type="button" data-filter="attention" aria-pressed="false" data-i18n="overviewAttention">Attention</button>
+        <button type="button" data-filter="outage" aria-pressed="false" data-i18n="overviewOutage">Outage</button>
+        <button type="button" data-filter="changed" aria-pressed="false" data-i18n="changedBadge">Changed</button>
+      </div>
+
+      <div class="sort-control">
+        <button id="sort-toggle" class="ghost sort-toggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-menu" data-i18n-aria="sortMenuLabel" aria-label="Sort">
+          <span id="sort-current"></span>
+        </button>
+        <ul id="sort-menu" class="sort-menu" role="listbox" data-i18n-aria="sortMenuLabel" aria-label="Sort" hidden>
+          <li><button type="button" class="sort-option" data-sort="status" aria-selected="true" data-i18n="sortStatus">Status</button></li>
+          <li><button type="button" class="sort-option" data-sort="name" aria-selected="false" data-i18n="sortName">Name</button></li>
+          <li><button type="button" class="sort-option" data-sort="latency" aria-selected="false" data-i18n="sortLatency">Latency</button></li>
+          <li><button type="button" class="sort-option" data-sort="availability" aria-selected="false" data-i18n="sortAvailability">Availability</button></li>
+          <li><button type="button" class="sort-option" data-sort="changed" aria-selected="false" data-i18n="sortChanged">Recently changed</button></li>
+        </ul>
+      </div>
     </section>
 
     <p id="update-meta" class="meta">

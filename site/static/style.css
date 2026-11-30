@@ -1625,19 +1625,90 @@ footer a {
   outline-offset: 2px;
 }
 
-.sort {
-  display: inline-flex;
+.prefilters {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 0.6rem;
+  margin: -0.5rem 0 1.2rem;
 }
 
-.sort-select {
-  padding: 0.55rem 0.7rem;
+.filter-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.25rem;
   border: 1px solid var(--card-border);
-  border-radius: 10px;
+  border-radius: 999px;
   background: rgba(2, 6, 23, 0.55);
+  box-shadow: var(--shadow-sm), var(--highlight);
+}
+
+.filter-switch button {
+  padding: 0.35rem 0.7rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.filter-switch button:hover {
+  color: var(--text);
+}
+
+.filter-switch button[aria-pressed="true"] {
+  background: rgba(246, 211, 101, 0.16);
+  color: var(--accent);
+}
+
+.sort-control {
+  position: relative;
+  margin-left: auto;
+}
+
+.sort-toggle {
+  font-size: 0.8rem;
+}
+
+.sort-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 11rem;
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  border: 1px solid var(--card-border);
+  border-radius: 0.6rem;
+  background: #0b1220;
+  box-shadow: var(--shadow-card), var(--highlight);
+}
+
+.sort-option {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
   color: var(--text);
   font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
   cursor: pointer;
+}
+
+.sort-option:hover,
+.sort-option:focus-visible {
+  background: rgba(246, 211, 101, 0.12);
+}
+
+.sort-option[aria-selected="true"] {
+  color: var(--accent);
 }
 
 .card-details {

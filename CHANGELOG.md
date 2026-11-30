@@ -87,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keyboard shortcuts help overlay (`?`).
 - Explicit sort control (status, name, latency, availability, recently changed),
   persisted in the URL.
+- Status pre-filter buttons below the toolbar (all, operational, attention,
+  outage, changed), with a compact sort menu.
 
 ### Changed
 

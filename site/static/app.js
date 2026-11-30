@@ -107,7 +107,10 @@
     paletteInput: document.getElementById("palette-input"),
     paletteList: document.getElementById("palette-list"),
     paletteEmpty: document.getElementById("palette-empty"),
-    sort: document.getElementById("sort"),
+    statusFilters: document.getElementById("status-filters"),
+    sortToggle: document.getElementById("sort-toggle"),
+    sortMenu: document.getElementById("sort-menu"),
+    sortCurrent: document.getElementById("sort-current"),
     shortcutsOpen: document.getElementById("shortcuts-open"),
     detail: document.getElementById("detail"),
     detailTitle: document.getElementById("detail-title"),
@@ -195,7 +198,6 @@
     state.query = query;
     state.sort = sort;
     els.search.value = state.query;
-    els.sort.value = state.sort;
 
     renderWithTransition();
   }
@@ -1119,6 +1121,63 @@
     return a.name.localeCompare(b.name);
   }
 
+  function sortOptionLabel(sort) {
+    switch (sort) {
+      case "name":
+        return t("sortName");
+      case "latency":
+        return t("sortLatency");
+      case "availability":
+        return t("sortAvailability");
+      case "changed":
+        return t("sortChanged");
+      default:
+        return t("sortStatus");
+    }
+  }
+
+  function renderStatusFilters() {
+    if (!els.statusFilters) {
+      return;
+    }
+
+    const filter = state.statusFilter || "";
+
+    for (const button of els.statusFilters.querySelectorAll("button[data-filter]")) {
+      button.setAttribute("aria-pressed", String((button.dataset.filter || "") === filter));
+    }
+  }
+
+  function renderSortControl() {
+    if (!els.sortToggle || !els.sortMenu) {
+      return;
+    }
+
+    els.sortCurrent.textContent = `${t("sortLabel")}: ${sortOptionLabel(state.sort)}`;
+
+    for (const option of els.sortMenu.querySelectorAll("[data-sort]")) {
+      option.setAttribute("aria-selected", String(option.dataset.sort === state.sort));
+    }
+  }
+
+  function openSortMenu() {
+    els.sortMenu.hidden = false;
+    els.sortToggle.setAttribute("aria-expanded", "true");
+  }
+
+  function closeSortMenu() {
+    els.sortMenu.hidden = true;
+    els.sortToggle.setAttribute("aria-expanded", "false");
+  }
+
+  function setSort(sort) {
+    state.sort = SORTS.has(sort) ? sort : "status";
+    writeStore(STORAGE.sort, state.sort);
+    closeSortMenu();
+    syncURL();
+    renderWithTransition();
+  }
+
   const faviconCanvas = document.createElement("canvas");
   faviconCanvas.width = 64;
   faviconCanvas.height = 64;
@@ -1938,6 +1997,7 @@
 
     if (event.key === "Escape") {
       hideIncidentTooltip();
+      closeSortMenu();
 
       if (state.selectedSlug) {
         state.selectedSlug = "";
@@ -2962,6 +3022,8 @@
     renderIncidents();
     renderAvailability();
     renderFavoritesTools();
+    renderStatusFilters();
+    renderSortControl();
     renderDocumentState();
 
     if (state.detailSlug) {
@@ -3111,13 +3173,44 @@
       }
     });
 
-    els.sort.addEventListener("change", (event) => {
-      state.sort = SORTS.has(event.target.value) ? event.target.value : "status";
-      writeStore(STORAGE.sort, state.sort);
-      syncURL();
-      renderWithTransition();
+    els.statusFilters.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-filter]");
+      if (!button) {
+        return;
+      }
+
+      const filter = button.dataset.filter || "";
+      if (filter === state.statusFilter) {
+        return;
+      }
+
+      if (filter) {
+        toggleStatusFilter(filter);
+      } else {
+        clearStatusFilter();
+      }
     });
 
+    els.sortToggle.addEventListener("click", () => {
+      if (els.sortMenu.hidden) {
+        openSortMenu();
+      } else {
+        closeSortMenu();
+      }
+    });
+
+    els.sortMenu.addEventListener("click", (event) => {
+      const option = event.target.closest("[data-sort]");
+      if (option) {
+        setSort(option.dataset.sort);
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".sort-control")) {
+        closeSortMenu();
+      }
+    });
     els.shortcutsOpen.addEventListener("click", openShortcuts);
     els.detail.addEventListener("click", (event) => {
       if (event.target.closest("[data-detail-close]")) {
@@ -3230,7 +3323,6 @@
     bind();
     applyStaticTranslations();
     applySharedFavorites();
-    els.sort.value = state.sort;
     state.nextRefreshAt = Date.now() + REFRESH_MS;
     startCountdown();
     loadFavicon();
