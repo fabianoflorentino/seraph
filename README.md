@@ -35,9 +35,11 @@ care about. seraph inverts that:
   summary, a timeline of recent updates, impact, scope, and duration, with a
   link to the provider incident, plus per-card 24-hour availability.
 - **Fast navigation** — `/` focuses search, `Ctrl/Cmd+K` opens a command palette,
-  and `j`/`k` move between cards (`i` expands, `s` favorites, `Enter` opens
-  status); the current region, view, filter, and search are encoded in the URL.
-  The tab title and favicon also flag active incidents.
+  and `j`/`k` move between cards (`i` expands, `s` favorites, `d` opens details,
+  `Enter` opens status, `?` shows shortcuts); region, view, filter, sort, and
+  search are encoded in the URL. The tab title and favicon flag active incidents.
+- **Control** — snooze long-running incidents locally, open per-service details,
+  and sort by status, name, latency, availability, or recent change.
 - **Installable** — PWA shell with an offline fallback; notifications come
   later.
 - **Yours** — unlimited favorites and named collections per region, stored only

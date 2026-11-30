@@ -36,9 +36,13 @@ serviços que importam. O seraph inverte isso:
   duração, com link para o incidente do provedor, além da disponibilidade de 24h
   em cada card.
 - **Navegação rápida** — `/` foca a busca, `Ctrl/Cmd+K` abre a paleta de
-  comandos e `j`/`k` percorrem os cards (`i` expande, `s` favorita, `Enter` abre
-  o status); a região, visão, filtro e busca atuais ficam na URL. O título da aba
-  e o favicon também sinalizam incidentes ativos.
+  comandos e `j`/`k` percorrem os cards (`i` expande, `s` favorita, `d` abre
+  detalhes, `Enter` abre o status, `?` mostra os atalhos); região, visão, filtro,
+  ordenação e busca ficam na URL. O título da aba e o favicon sinalizam
+  incidentes ativos.
+- **Controle** — silencie incidentes longos localmente, abra detalhes por
+  serviço e ordene por status, nome, latência, disponibilidade ou mudança
+  recente.
 - **Instalável** — PWA com fallback offline; notificações ficam para depois.
 - **Seu** — favoritos e coleções nomeadas por região, guardados apenas no
   `localStorage`, com exportação/importação JSON e link compartilhável para

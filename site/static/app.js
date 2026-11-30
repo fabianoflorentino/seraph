@@ -14,6 +14,8 @@
     collapsed: "seraph.collapsed.v1",
     statuses: "seraph.statuses.v1",
     expanded: "seraph.expanded.v1",
+    sort: "seraph.sort.v1",
+    snoozed: "seraph.snoozed.v1",
   };
   const CATEGORY_ORDER = [
     "banking",
@@ -31,6 +33,7 @@
   ];
   const STATUS_RANK = { major: 0, degraded: 1, unknown: 2, operational: 3 };
   const STATUS_FILTERS = new Set(["operational", "attention", "outage", "changed"]);
+  const SORTS = new Set(["status", "name", "latency", "availability", "changed"]);
   const AVAILABILITY_WINDOW_MS = 24 * 60 * 60 * 1000;
   const MIN_AVAILABILITY_POINTS = 3;
   const STALE_AFTER_MS = 20 * 60 * 1000;
@@ -62,6 +65,10 @@
     paletteOpen: false,
     paletteIndex: -1,
     paletteResults: [],
+    sort: "status",
+    snoozed: {},
+    detailSlug: "",
+    shortcutsOpen: false,
   };
 
   const els = {
@@ -100,6 +107,13 @@
     paletteInput: document.getElementById("palette-input"),
     paletteList: document.getElementById("palette-list"),
     paletteEmpty: document.getElementById("palette-empty"),
+    sort: document.getElementById("sort"),
+    shortcutsOpen: document.getElementById("shortcuts-open"),
+    detail: document.getElementById("detail"),
+    detailTitle: document.getElementById("detail-title"),
+    detailBody: document.getElementById("detail-body"),
+    shortcuts: document.getElementById("shortcuts"),
+    shortcutsList: document.getElementById("shortcuts-list"),
   };
 
   function readStore(key) {
@@ -126,6 +140,7 @@
       view: params.get("view"),
       filter: params.get("filter"),
       query: params.get("q"),
+      sort: params.get("sort"),
     };
   }
 
@@ -142,6 +157,10 @@
 
     if (STATUS_FILTERS.has(state.statusFilter)) {
       params.set("filter", state.statusFilter);
+    }
+
+    if (SORTS.has(state.sort) && state.sort !== "status") {
+      params.set("sort", state.sort);
     }
 
     if (state.query.trim()) {
@@ -164,8 +183,9 @@
     const view = urlState.view === "favorites" ? "favorites" : "all";
     const filter = STATUS_FILTERS.has(urlState.filter) ? urlState.filter : "";
     const query = urlState.query ?? "";
+    const sort = SORTS.has(urlState.sort) ? urlState.sort : "status";
 
-    if (region === state.region && view === state.view && filter === state.statusFilter && query === state.query) {
+    if (region === state.region && view === state.view && filter === state.statusFilter && query === state.query && sort === state.sort) {
       return;
     }
 
@@ -173,7 +193,9 @@
     state.view = view;
     state.statusFilter = filter;
     state.query = query;
+    state.sort = sort;
     els.search.value = state.query;
+    els.sort.value = state.sort;
 
     renderWithTransition();
   }
@@ -299,6 +321,31 @@
 
   function saveExpanded() {
     writeStore(STORAGE.expanded, JSON.stringify([...state.expanded]));
+  }
+
+  function loadSnoozed() {
+    try {
+      const parsed = JSON.parse(readStore(STORAGE.snoozed) || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return {};
+      }
+
+      const snoozed = {};
+
+      for (const [slug, key] of Object.entries(parsed)) {
+        if (SLUG_PATTERN.test(slug) && typeof key === "string") {
+          snoozed[slug] = key;
+        }
+      }
+
+      return snoozed;
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSnoozed() {
+    writeStore(STORAGE.snoozed, JSON.stringify(state.snoozed));
   }
 
   function saveFavorites() {
@@ -731,6 +778,21 @@
     }).format(date);
   }
 
+  function formatDate(value) {
+    if (!value) {
+      return t("never");
+    }
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return t("never");
+    }
+
+    return new Intl.DateTimeFormat(state.lang === "pt-br" ? "pt-BR" : "en", {
+      dateStyle: "medium",
+    }).format(date);
+  }
+
   function formatRelative(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) {
@@ -970,6 +1032,93 @@
     return dict[key] ? t(key) : status;
   }
 
+  function snoozeKey(incident) {
+    if (!incident) {
+      return "";
+    }
+
+    return incident.url || `${incident.started_at || ""}|${incident.summary || ""}`;
+  }
+
+  function isSnoozed(service) {
+    return Boolean(service?.incident) && state.snoozed[service.slug] === snoozeKey(service.incident);
+  }
+
+  function toggleSnooze(service) {
+    if (!service?.incident) {
+      return;
+    }
+
+    const key = snoozeKey(service.incident);
+
+    if (state.snoozed[service.slug] === key) {
+      delete state.snoozed[service.slug];
+      toast(t("unsnoozedToast", { name: service.name }));
+    } else {
+      state.snoozed[service.slug] = key;
+      toast(t("snoozedToast", { name: service.name }));
+    }
+
+    saveSnoozed();
+    render();
+  }
+
+  function latencyMetric(service) {
+    return typeof service.latency_ms === "number" && service.latency_ms > 0
+      ? service.latency_ms
+      : -1;
+  }
+
+  function serviceSort(availability, a, b) {
+    const rankA = STATUS_RANK[a.status] ?? 9;
+    const rankB = STATUS_RANK[b.status] ?? 9;
+    const changedA = state.changed.has(a.slug) ? 0 : 1;
+    const changedB = state.changed.has(b.slug) ? 0 : 1;
+    const snoozedA = isSnoozed(a) ? 1 : 0;
+    const snoozedB = isSnoozed(b) ? 1 : 0;
+
+    let primary = 0;
+
+    switch (state.sort) {
+      case "name":
+        primary = a.name.localeCompare(b.name);
+        break;
+      case "latency":
+        primary = latencyMetric(b) - latencyMetric(a);
+        break;
+      case "availability": {
+        const statsA = availability.get(a.slug);
+        const statsB = availability.get(b.slug);
+        primary = (statsA ? statsA.availability : 101) - (statsB ? statsB.availability : 101);
+        break;
+      }
+      case "changed":
+        primary = changedA - changedB;
+        break;
+      default:
+        primary = rankA - rankB;
+        break;
+    }
+
+    if (primary !== 0) {
+      return primary;
+    }
+
+    if (rankA !== rankB) {
+      return rankA - rankB;
+    }
+
+    if (changedA !== changedB) {
+      return changedA - changedB;
+    }
+
+    if (snoozedA !== snoozedB) {
+      return snoozedA - snoozedB;
+    }
+
+    return a.name.localeCompare(b.name);
+  }
+
   const faviconCanvas = document.createElement("canvas");
   faviconCanvas.width = 64;
   faviconCanvas.height = 64;
@@ -1040,7 +1189,7 @@
   }
 
   function renderDocumentState() {
-    const services = scopedServices();
+    const services = scopedServices().filter((service) => !isSnoozed(service));
     const attention = services.filter(
       (service) => service.status === "major" || service.status === "degraded",
     ).length;
@@ -1324,6 +1473,8 @@
       return;
     }
 
+    closeShortcuts();
+    closeDetail();
     state.paletteOpen = true;
     els.palette.hidden = false;
     els.paletteInput.value = "";
@@ -1439,6 +1590,288 @@
     selectedCard()?.querySelector(".star")?.click();
   }
 
+  function detailStatusLine(service) {
+    const line = document.createElement("p");
+    line.className = "detail-status";
+    line.dataset.status = service.status || "unknown";
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.setAttribute("aria-hidden", "true");
+
+    line.append(dot, document.createTextNode(statusLabel(service.status)));
+
+    return line;
+  }
+
+  function detailTags(service) {
+    const tags = document.createElement("div");
+    tags.className = "tags";
+
+    const category = document.createElement("span");
+    category.className = "tag";
+    category.textContent = categoryLabel(service.category);
+    tags.append(category);
+
+    for (const region of service.regions || []) {
+      const tag = document.createElement("span");
+      tag.className = "tag tag--region";
+      tag.textContent = regionLabel(region);
+      tags.append(tag);
+    }
+
+    if (service.source) {
+      const source = document.createElement("span");
+      source.className = "tag tag--source";
+      source.textContent = t("sourceLabel", { source: service.source });
+      tags.append(source);
+    }
+
+    if (isSnoozed(service)) {
+      const snoozed = document.createElement("span");
+      snoozed.className = "tag tag--snoozed";
+      snoozed.textContent = t("snoozedBadge");
+      tags.append(snoozed);
+    }
+
+    return tags;
+  }
+
+  function detailHistory(service) {
+    const stats = availabilityFor(service, snapshotNow());
+    const section = document.createElement("section");
+    section.className = "detail-section";
+
+    const heading = document.createElement("h3");
+    heading.textContent = t("detailAvailability");
+    section.append(heading);
+
+    const meta = document.createElement("p");
+    meta.className = "detail-meta";
+    meta.textContent = stats
+      ? t("availability24h", { percent: formatAvailability(stats.availability) })
+      : t("detailNotEnoughHistory");
+    section.append(meta);
+
+    if (stats) {
+      const history = document.createElement("div");
+      history.className = "history detail-history";
+      history.setAttribute("aria-hidden", "true");
+
+      for (const point of stats.pointsData.slice(-30)) {
+        const cell = document.createElement("span");
+        cell.dataset.status = point.status || "unknown";
+        history.append(cell);
+      }
+
+      section.append(history);
+    }
+
+    return section;
+  }
+
+  function detailUpcoming(service) {
+    const upcoming = service.upcoming_maintenance || [];
+    if (upcoming.length === 0) {
+      return null;
+    }
+
+    const section = document.createElement("section");
+    section.className = "detail-section";
+
+    const heading = document.createElement("h3");
+    heading.textContent = t("detailUpcoming");
+    section.append(heading);
+
+    const list = document.createElement("ul");
+    list.className = "detail-list";
+
+    for (const window of upcoming) {
+      const item = document.createElement("li");
+
+      const label = document.createElement("span");
+      label.textContent = window.summary || t("incidentMaintenance");
+
+      const when = document.createElement("span");
+      when.className = "detail-meta";
+
+      const start = window.starts_at ? formatTime(window.starts_at) : "";
+      const end = window.ends_at ? formatTime(window.ends_at) : "";
+      when.textContent = end ? `${start} → ${end}` : start;
+
+      item.append(label, when);
+
+      if (window.url) {
+        const link = document.createElement("a");
+        link.href = window.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "detail-link";
+        link.textContent = t("openIncident");
+        item.append(link);
+      }
+
+      list.append(item);
+    }
+
+    section.append(list);
+
+    return section;
+  }
+
+  function detailFacts(service) {
+    const section = document.createElement("section");
+    section.className = "detail-section";
+
+    const heading = document.createElement("h3");
+    heading.textContent = t("detailFacts");
+    section.append(heading);
+
+    const list = document.createElement("dl");
+    list.className = "detail-facts";
+
+    const facts = [
+      [t("latency"), typeof service.latency_ms === "number" && service.latency_ms > 0 ? `${service.latency_ms} ms` : "—"],
+      [t("checked"), formatTime(service.observed_at)],
+      [t("source"), service.source || "—"],
+    ];
+
+    for (const [label, value] of facts) {
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      list.append(term, description);
+    }
+
+    section.append(list);
+
+    const links = document.createElement("p");
+    links.className = "detail-links";
+
+    if (service.status_url) {
+      const link = document.createElement("a");
+      link.href = service.status_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = t("openStatus", { name: service.name });
+      links.append(link);
+    }
+
+    if (service.official_url) {
+      const link = document.createElement("a");
+      link.href = service.official_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = t("openOfficial", { name: service.name });
+      links.append(link);
+    }
+
+    if (links.childElementCount > 0) {
+      section.append(links);
+    }
+
+    return section;
+  }
+
+  function openDetail(slug, focus = true) {
+    const service = serviceBySlug(slug);
+    if (!service || !els.detail) {
+      if (state.detailSlug === slug) {
+        closeDetail();
+      }
+
+      return;
+    }
+
+    state.detailSlug = slug;
+    els.detailTitle.textContent = service.name;
+
+    const body = els.detailBody;
+    body.replaceChildren(detailStatusLine(service), detailTags(service));
+
+    if (service.incident) {
+      const section = document.createElement("section");
+      section.className = "detail-section";
+
+      const heading = document.createElement("h3");
+      heading.textContent = t("detailIncident");
+      section.append(heading, ...incidentContent(service));
+
+      body.append(section);
+    }
+
+    const upcoming = detailUpcoming(service);
+    if (upcoming) {
+      body.append(upcoming);
+    }
+
+    body.append(detailHistory(service), detailFacts(service));
+
+    els.detail.hidden = false;
+
+    if (focus) {
+      els.detail.querySelector("[data-detail-close]")?.focus?.();
+    }
+  }
+
+  function closeDetail() {
+    state.detailSlug = "";
+    if (els.detail) {
+      els.detail.hidden = true;
+    }
+  }
+
+  function shortcutRows() {
+    return [
+      ["/", t("shortcutSearch")],
+      ["Ctrl/Cmd+K", t("shortcutPalette")],
+      ["j / k", t("shortcutNavigate")],
+      ["i", t("shortcutIncident")],
+      ["s", t("shortcutFavorite")],
+      ["Enter", t("shortcutOpen")],
+      ["d", t("shortcutDetails")],
+      ["?", t("shortcutHelp")],
+      ["Esc", t("shortcutClose")],
+    ];
+  }
+
+  function renderShortcuts() {
+    els.shortcutsList.replaceChildren();
+
+    for (const [key, label] of shortcutRows()) {
+      const term = document.createElement("dt");
+      const kbd = document.createElement("kbd");
+      kbd.textContent = key;
+      term.append(kbd);
+
+      const description = document.createElement("dd");
+      description.textContent = label;
+
+      els.shortcutsList.append(term, description);
+    }
+  }
+
+  function openShortcuts() {
+    if (!els.shortcuts) {
+      return;
+    }
+
+    closePalette();
+    closeDetail();
+    renderShortcuts();
+    state.shortcutsOpen = true;
+    els.shortcuts.hidden = false;
+    els.shortcuts.querySelector("[data-shortcuts-close]")?.focus?.();
+  }
+
+  function closeShortcuts() {
+    state.shortcutsOpen = false;
+    if (els.shortcuts) {
+      els.shortcuts.hidden = true;
+    }
+  }
+
   function handleShortcut(event) {
     if (event.defaultPrevented) {
       return;
@@ -1464,6 +1897,24 @@
       if (event.key === "Escape") {
         event.preventDefault();
         closePalette();
+      }
+
+      return;
+    }
+
+    if (state.shortcutsOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeShortcuts();
+      }
+
+      return;
+    }
+
+    if (state.detailSlug) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeDetail();
       }
 
       return;
@@ -1511,6 +1962,13 @@
       return;
     }
 
+    if (event.key === "?") {
+      event.preventDefault();
+      openShortcuts();
+
+      return;
+    }
+
     if (event.key === "j" || (event.key === "ArrowDown" && state.selectedSlug)) {
       event.preventDefault();
       moveSelection(1);
@@ -1543,6 +2001,13 @@
       return;
     }
 
+    if (event.key === "d") {
+      event.preventDefault();
+      openDetail(state.selectedSlug);
+
+      return;
+    }
+
     if (event.key === "s") {
       event.preventDefault();
       toggleSelectedFavorite();
@@ -1555,7 +2020,10 @@
     }
 
     const services = scopedServices();
-    const incidents = services.filter((service) => service.incident);
+    const incidents = services.filter((service) => service.incident && !isSnoozed(service));
+    const upcoming = services.filter(
+      (service) => (service.upcoming_maintenance || []).length > 0,
+    );
     const changed = services.filter((service) => state.changed.has(service.slug));
     const maintenance = incidents.filter(
       (service) => service.incident.kind === "maintenance",
@@ -1564,7 +2032,7 @@
 
     els.incidentsBanner.replaceChildren();
 
-    if (incidents.length === 0 && changed.length === 0) {
+    if (incidents.length === 0 && upcoming.length === 0 && changed.length === 0) {
       els.incidentsBanner.hidden = true;
 
       return;
@@ -1585,7 +2053,10 @@
     if (maintenance > 0) {
       parts.push(t("incidentsMaintenance", { count: maintenance }));
     }
-    title.textContent = parts.join(" · ");
+    if (upcoming.length > 0) {
+      parts.push(t("incidentsUpcoming", { count: upcoming.length }));
+    }
+    title.textContent = parts.length > 0 ? parts.join(" · ") : t("incidentsNone");
     head.append(title);
 
     const filter = document.createElement("button");
@@ -1610,34 +2081,48 @@
 
     els.incidentsBanner.append(head);
 
-    if (incidents.length > 0) {
+    const chips = incidents.map((service) => ({
+      service,
+      kind: service.incident.kind === "maintenance" ? "maintenance" : "incident",
+      label: service.incident.kind === "maintenance"
+        ? t("incidentMaintenance")
+        : impactLabel(service.incident.impact),
+    }));
+
+    for (const service of upcoming) {
+      const next = service.upcoming_maintenance[0];
+      chips.push({
+        service,
+        kind: "upcoming",
+        label: formatDate(next.starts_at),
+      });
+    }
+
+    if (chips.length > 0) {
       const list = document.createElement("ul");
       list.className = "incidents-list";
 
-      for (const service of incidents.slice(0, 8)) {
+      for (const entry of chips.slice(0, 10)) {
         const item = document.createElement("li");
 
         const button = document.createElement("button");
         button.type = "button";
         button.className = "incident-chip-btn";
-        button.dataset.slug = service.slug;
-        button.dataset.status = service.status;
-        button.dataset.kind = service.incident.kind === "maintenance" ? "maintenance" : "incident";
+        button.dataset.slug = entry.service.slug;
+        button.dataset.status = entry.service.status;
+        button.dataset.kind = entry.kind;
 
         const name = document.createElement("span");
         name.className = "incident-chip-name";
-        name.textContent = service.name;
+        name.textContent = entry.service.name;
 
         const kind = document.createElement("span");
         kind.className = "incident-chip-kind";
-        kind.textContent = service.incident.kind === "maintenance"
-          ? t("incidentMaintenance")
-          : impactLabel(service.incident.impact);
+        kind.textContent = entry.label;
 
         button.append(name, kind);
         button.addEventListener("click", () => {
-          window.location.hash = service.slug;
-          applyDeepLink();
+          openDetail(entry.service.slug);
         });
         item.append(button);
         list.append(item);
@@ -1647,36 +2132,26 @@
     }
   }
 
-  function buildIncident(service) {
+  function snoozeButton(service) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "incident-snooze";
+
+    const snoozed = isSnoozed(service);
+    button.setAttribute("aria-pressed", String(snoozed));
+    button.textContent = snoozed ? t("unsnooze") : t("snooze");
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSnooze(service);
+    });
+
+    return button;
+  }
+
+  function incidentContent(service) {
     const incident = service.incident;
-    const panelID = `incident-panel-${service.slug}`;
-    const expanded = state.expanded.has(service.slug);
-
-    const control = document.createElement("span");
-    control.className = "incident-control";
-
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "incident-toggle";
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.setAttribute("aria-controls", panelID);
-    toggle.setAttribute("aria-label", t("incidentDetails", { name: service.name }));
-
-    const icon =
-      service.status === "major"
-        ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>'
-        : '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><rect x="10.1" y="6" width="3.8" height="6.5" rx="1.9" fill="currentColor"/><circle cx="12" cy="16.5" r="2.2" fill="currentColor"/></svg>';
-    toggle.innerHTML = icon;
-
-    toggle.addEventListener("mouseenter", () => showIncidentTooltip(toggle, incident));
-    toggle.addEventListener("focus", () => showIncidentTooltip(toggle, incident));
-    toggle.addEventListener("mouseleave", hideIncidentTooltip);
-    toggle.addEventListener("blur", hideIncidentTooltip);
-
-    const panel = document.createElement("div");
-    panel.className = "incident-panel";
-    panel.id = panelID;
-    panel.hidden = !expanded;
+    const nodes = [];
 
     const chips = document.createElement("div");
     chips.className = "incident-chips";
@@ -1693,6 +2168,15 @@
       chips.append(maintenance);
     }
 
+    if (isSnoozed(service)) {
+      const snoozed = document.createElement("span");
+      snoozed.className = "incident-chip incident-chip--snoozed";
+      snoozed.textContent = t("snoozedBadge");
+      chips.append(snoozed);
+    }
+
+    nodes.push(chips);
+
     const summary = document.createElement(incident.url ? "a" : "p");
     summary.className = "incident-summary";
     summary.textContent = incident.summary || impactLabel(incident.impact);
@@ -1703,14 +2187,14 @@
       summary.rel = "noopener noreferrer";
     }
 
-    panel.append(chips, summary);
+    nodes.push(summary);
 
     const meta = incidentMetaText(incident);
     if (meta) {
       const line = document.createElement("p");
       line.className = "incident-meta";
       line.textContent = meta;
-      panel.append(line);
+      nodes.push(line);
     }
 
     if (Array.isArray(incident.updates) && incident.updates.length > 0) {
@@ -1745,8 +2229,49 @@
         updates.append(item);
       }
 
-      panel.append(updates);
+      nodes.push(updates);
     }
+
+    const actions = document.createElement("div");
+    actions.className = "incident-actions";
+    actions.append(snoozeButton(service));
+    nodes.push(actions);
+
+    return nodes;
+  }
+
+  function buildIncident(service) {
+    const incident = service.incident;
+    const panelID = `incident-panel-${service.slug}`;
+    const expanded = state.expanded.has(service.slug);
+
+    const control = document.createElement("span");
+    control.className = "incident-control";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "incident-toggle";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.setAttribute("aria-controls", panelID);
+    toggle.setAttribute("aria-label", t("incidentDetails", { name: service.name }));
+
+    const icon =
+      service.status === "major"
+        ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><rect x="10.1" y="6" width="3.8" height="6.5" rx="1.9" fill="currentColor"/><circle cx="12" cy="16.5" r="2.2" fill="currentColor"/></svg>';
+    toggle.innerHTML = icon;
+
+    toggle.addEventListener("mouseenter", () => showIncidentTooltip(toggle, incident));
+    toggle.addEventListener("focus", () => showIncidentTooltip(toggle, incident));
+    toggle.addEventListener("mouseleave", hideIncidentTooltip);
+    toggle.addEventListener("blur", hideIncidentTooltip);
+
+    const panel = document.createElement("div");
+    panel.className = "incident-panel";
+    panel.id = panelID;
+    panel.hidden = !expanded;
+
+    panel.append(...incidentContent(service));
 
     toggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -1814,9 +2339,16 @@
     copy.setAttribute("aria-label", t("copyLink", { name: service.name }));
     copy.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L11 5"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07L13 19"/></svg>';
 
+    const detailsButton = document.createElement("button");
+    detailsButton.type = "button";
+    detailsButton.className = "card-details";
+    detailsButton.dataset.slug = service.slug;
+    detailsButton.setAttribute("aria-label", t("openDetails", { name: service.name }));
+    detailsButton.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none"/></svg>';
+
     const actions = document.createElement("div");
     actions.className = "card-actions";
-    actions.append(copy, star);
+    actions.append(detailsButton, copy, star);
 
     header.append(title, actions);
 
@@ -1858,6 +2390,21 @@
       changedTag.className = "tag tag--changed";
       changedTag.textContent = t("changedBadge");
       tags.append(changedTag);
+    }
+
+    if (isSnoozed(service)) {
+      const snoozedTag = document.createElement("span");
+      snoozedTag.className = "tag tag--snoozed";
+      snoozedTag.textContent = t("snoozedBadge");
+      tags.append(snoozedTag);
+    }
+
+    const nextMaintenance = (service.upcoming_maintenance || [])[0];
+    if (nextMaintenance) {
+      const maintenanceTag = document.createElement("span");
+      maintenanceTag.className = "tag tag--maintenance";
+      maintenanceTag.textContent = t("maintenanceOn", { date: formatDate(nextMaintenance.starts_at) });
+      tags.append(maintenanceTag);
     }
 
     const categoryTag = document.createElement("span");
@@ -1927,20 +2474,13 @@
 
     state.visibleCategories = order;
 
+    const availabilityNow = snapshotNow();
+
     for (const category of order) {
-      const items = grouped.get(category).sort((a, b) => {
-        const rank = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
-        if (rank !== 0) {
-          return rank;
-        }
-
-        const changed = (state.changed.has(b.slug) ? 1 : 0) - (state.changed.has(a.slug) ? 1 : 0);
-        if (changed !== 0) {
-          return changed;
-        }
-
-        return a.name.localeCompare(b.name);
-      });
+      const availability = new Map(
+        grouped.get(category).map((service) => [service.slug, availabilityFor(service, availabilityNow)]),
+      );
+      const items = grouped.get(category).sort((a, b) => serviceSort(availability, a, b));
       const attentionCount = items.filter((service) => service.status !== "operational").length;
       const attentionByStatus = { major: 0, degraded: 0, unknown: 0 };
 
@@ -2424,6 +2964,10 @@
     renderFavoritesTools();
     renderDocumentState();
 
+    if (state.detailSlug) {
+      openDetail(state.detailSlug, false);
+    }
+
     const generated = state.snapshot?.generated_at;
     const absolute = formatTime(generated);
     const relative = generated ? formatRelative(generated) : "";
@@ -2567,6 +3111,25 @@
       }
     });
 
+    els.sort.addEventListener("change", (event) => {
+      state.sort = SORTS.has(event.target.value) ? event.target.value : "status";
+      writeStore(STORAGE.sort, state.sort);
+      syncURL();
+      renderWithTransition();
+    });
+
+    els.shortcutsOpen.addEventListener("click", openShortcuts);
+    els.detail.addEventListener("click", (event) => {
+      if (event.target.closest("[data-detail-close]")) {
+        closeDetail();
+      }
+    });
+    els.shortcuts.addEventListener("click", (event) => {
+      if (event.target.closest("[data-shortcuts-close]")) {
+        closeShortcuts();
+      }
+    });
+
     const updateBackToTop = () => {
       const visible = window.scrollY > 480;
       els.backToTop.classList.toggle("show", visible);
@@ -2614,6 +3177,13 @@
         const card = copy.closest(".card");
         const name = card ? card.querySelector("h3").textContent : copy.dataset.slug;
         copyServiceLink(copy.dataset.slug, name);
+
+        return;
+      }
+
+      const detail = event.target.closest(".card-details[data-slug]");
+      if (detail) {
+        openDetail(detail.dataset.slug);
       }
     });
 
@@ -2641,6 +3211,10 @@
         : (readStore(STORAGE.view) === "favorites" ? "favorites" : "all");
     state.statusFilter = STATUS_FILTERS.has(urlState.filter) ? urlState.filter : "";
     state.query = urlState.query ?? "";
+    state.sort = SORTS.has(urlState.sort)
+      ? urlState.sort
+      : (SORTS.has(readStore(STORAGE.sort)) ? readStore(STORAGE.sort) : "status");
+    state.snoozed = loadSnoozed();
     state.collections = loadCollections();
     state.activeCollection = readStore(STORAGE.activeCollection) || state.collections[0].id;
     if (!state.collections.some((collection) => collection.id === state.activeCollection)) {
@@ -2656,6 +3230,7 @@
     bind();
     applyStaticTranslations();
     applySharedFavorites();
+    els.sort.value = state.sort;
     state.nextRefreshAt = Date.now() + REFRESH_MS;
     startCountdown();
     loadFavicon();

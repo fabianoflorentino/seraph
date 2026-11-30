@@ -78,6 +78,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-card 24-hour availability shown next to latency.
 - `Ctrl/Cmd+K` command palette and `j`/`k` card navigation (`i` expands the
   incident, `s` favorites, `Enter` opens the status page).
+- Snooze an active incident locally: it leaves the banner and tab indicator
+  until it resolves, while the card still shows the real status.
+- Upcoming scheduled maintenance windows from Statuspage, shown in the banner,
+  on cards, and in the service details.
+- Per-service details modal with status, source, incident timeline, upcoming
+  maintenance, 24-hour history, latency, and official links.
+- Keyboard shortcuts help overlay (`?`).
+- Explicit sort control (status, name, latency, availability, recently changed),
+  persisted in the URL.
 
 ### Changed
 

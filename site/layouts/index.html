@@ -28,6 +28,7 @@
       <div class="masthead-buttons">
         <button id="refresh" class="ghost" type="button" data-i18n="refresh">Refresh</button>
         <a class="ghost" href="https://github.com/fabianoflorentino/seraph/actions/workflows/dashboard.yml" target="_blank" rel="noopener noreferrer" data-i18n="workflow">Workflow</a>
+        <button id="shortcuts-open" class="ghost" type="button" data-i18n-aria="shortcutsOpen" aria-label="Keyboard shortcuts">?</button>
       </div>
       <button id="lang-toggle" class="lang-switch" type="button" role="switch" aria-checked="false" data-lang="en" data-i18n-aria="language" aria-label="Change language">
         <span class="lang-switch-track" aria-hidden="true">
@@ -53,6 +54,17 @@
       </div>
 
       <div id="regions" class="regions" role="group" data-i18n-aria="regions" aria-label="Region"></div>
+
+      <label class="sort">
+        <span class="sr-only" data-i18n="sortLabel">Sort by</span>
+        <select id="sort" class="sort-select">
+          <option value="status" data-i18n="sortStatus">Status</option>
+          <option value="name" data-i18n="sortName">Name</option>
+          <option value="latency" data-i18n="sortLatency">Latency</option>
+          <option value="availability" data-i18n="sortAvailability">Availability</option>
+          <option value="changed" data-i18n="sortChanged">Recently changed</option>
+        </select>
+      </label>
     </section>
 
     <p id="update-meta" class="meta">
@@ -120,6 +132,28 @@
       <input id="palette-input" class="palette-input" type="text" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" data-i18n-placeholder="palettePlaceholder" placeholder="Jump to a service…">
       <ul id="palette-list" class="palette-list" role="listbox"></ul>
       <p id="palette-empty" class="palette-empty" data-i18n="paletteEmpty" hidden>No services found.</p>
+    </div>
+  </div>
+
+  <div id="detail" class="detail" hidden>
+    <div class="detail-backdrop" data-detail-close></div>
+    <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div class="detail-head">
+        <h2 id="detail-title" class="detail-title"></h2>
+        <button id="detail-close" class="ghost" type="button" data-detail-close data-i18n="close">Close</button>
+      </div>
+      <div id="detail-body" class="detail-body"></div>
+    </div>
+  </div>
+
+  <div id="shortcuts" class="detail" hidden>
+    <div class="detail-backdrop" data-shortcuts-close></div>
+    <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+      <div class="detail-head">
+        <h2 id="shortcuts-title" class="detail-title" data-i18n="shortcutsTitle">Keyboard shortcuts</h2>
+        <button id="shortcuts-close" class="ghost" type="button" data-shortcuts-close data-i18n="close">Close</button>
+      </div>
+      <dl id="shortcuts-list" class="shortcuts-list"></dl>
     </div>
   </div>
 
