@@ -56,20 +56,31 @@ type IncidentUpdate struct {
 	At     *time.Time `json:"at,omitempty"`
 }
 
+// Maintenance is an upcoming scheduled maintenance window.
+type Maintenance struct {
+	Summary    string     `json:"summary,omitempty"`
+	URL        string     `json:"url,omitempty"`
+	StartsAt   *time.Time `json:"starts_at,omitempty"`
+	EndsAt     *time.Time `json:"ends_at,omitempty"`
+	Components []string   `json:"components,omitempty"`
+}
+
 // Service is one service entry in a snapshot.
 type Service struct {
-	Slug        string     `json:"slug"`
-	Name        string     `json:"name"`
-	Category    string     `json:"category"`
-	OfficialURL string     `json:"official_url,omitempty"`
-	StatusURL   string     `json:"status_url,omitempty"`
-	Regions     []string   `json:"regions"`
-	Status      Status     `json:"status"`
-	ObservedAt  *time.Time `json:"observed_at,omitempty"`
-	LatencyMS   int64      `json:"latency_ms,omitempty"`
-	Error       string     `json:"error,omitempty"`
-	Incident    *Incident  `json:"incident,omitempty"`
-	Points      []Point    `json:"points,omitempty"`
+	Slug        string        `json:"slug"`
+	Name        string        `json:"name"`
+	Category    string        `json:"category"`
+	OfficialURL string        `json:"official_url,omitempty"`
+	StatusURL   string        `json:"status_url,omitempty"`
+	Source      string        `json:"source,omitempty"`
+	Regions     []string      `json:"regions"`
+	Status      Status        `json:"status"`
+	ObservedAt  *time.Time    `json:"observed_at,omitempty"`
+	LatencyMS   int64         `json:"latency_ms,omitempty"`
+	Error       string        `json:"error,omitempty"`
+	Incident    *Incident     `json:"incident,omitempty"`
+	Upcoming    []Maintenance `json:"upcoming_maintenance,omitempty"`
+	Points      []Point       `json:"points,omitempty"`
 }
 
 // Sources summarizes collection health for the run.

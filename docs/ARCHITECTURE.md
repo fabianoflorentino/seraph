@@ -93,8 +93,9 @@ deploying. Details and overrides: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 `schema_version` is independent from the application version. Breaking changes
 bump it; readers reject unknown versions with `ErrUnsupportedSchema`. Each
-service carries status, region membership, observation time, optional latency,
-optional error, optional `official_url` and `status_url`, and a history series.
+service carries status, region membership, source type, observation time,
+optional latency, optional error, optional `official_url` and `status_url`,
+optional upcoming maintenance windows, and a history series.
 When a service is degraded or in outage it also carries an optional `incident`
 with the official summary, impact, official link, start and end times, affected
 components, a kind (`maintenance` for scheduled windows), and up to five recent

@@ -108,34 +108,36 @@ func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) 
 		return observation{}, fmt.Errorf("decode status page: %w", err)
 	}
 
-	status, incident, err := parseStatuspage(summary, source.Component, c.now().UTC())
+	status, incident, upcoming, err := parseStatuspage(summary, source.Component, c.now().UTC())
 	if err != nil {
 		return observation{}, err
 	}
 
-	return observation{status: status, latency: latency, incident: incident}, nil
+	return observation{status: status, latency: latency, incident: incident, upcoming: upcoming}, nil
 }
 
-func parseStatuspage(summary statuspageSummary, component string, now time.Time) (state.Status, *state.Incident, error) {
+func parseStatuspage(summary statuspageSummary, component string, now time.Time) (state.Status, *state.Incident, []state.Maintenance, error) {
 	status, err := statuspageStatus(summary, component)
 	if err != nil {
-		return state.StatusUnknown, nil, err
+		return state.StatusUnknown, nil, nil, err
 	}
 
+	upcoming := upcomingMaintenance(summary.ScheduledMaintenances, now)
+
 	if status != state.StatusDegraded && status != state.StatusMajor {
-		return status, nil, nil
+		return status, nil, upcoming, nil
 	}
 
 	indicator := strings.ToLower(strings.TrimSpace(summary.Status.Indicator))
 	if indicator == "maintenance" {
-		return status, currentMaintenance(summary.ScheduledMaintenances, now), nil
+		return status, currentMaintenance(summary.ScheduledMaintenances, now), upcoming, nil
 	}
 
 	if incident := currentIncident(summary.Incidents); incident != nil {
-		return status, incident, nil
+		return status, incident, upcoming, nil
 	}
 
-	return status, currentMaintenance(summary.ScheduledMaintenances, now), nil
+	return status, currentMaintenance(summary.ScheduledMaintenances, now), upcoming, nil
 }
 
 func statuspageStatus(summary statuspageSummary, component string) (state.Status, error) {
@@ -273,6 +275,59 @@ func maintenanceFrom(maintenance statuspageMaintenance) *state.Incident {
 		Components: incidentComponentNames(maintenance.Components),
 		Updates:    incidentUpdatesFrom(maintenance.IncidentUpdates),
 	}
+}
+
+const maxUpcomingMaintenance = 3
+
+// upcomingMaintenance returns the next scheduled windows, soonest first.
+func upcomingMaintenance(items []statuspageMaintenance, now time.Time) []state.Maintenance {
+	type candidate struct {
+		window state.Maintenance
+		start  time.Time
+	}
+
+	candidates := make([]candidate, 0, len(items))
+
+	for _, item := range items {
+		if strings.EqualFold(strings.TrimSpace(item.Status), "completed") {
+			continue
+		}
+
+		start := incidentStart(item.ScheduledFor)
+		if start == nil || !start.After(now) {
+			continue
+		}
+
+		candidates = append(candidates, candidate{
+			window: state.Maintenance{
+				Summary:    strings.TrimSpace(item.Name),
+				URL:        strings.TrimSpace(item.Shortlink),
+				StartsAt:   start,
+				EndsAt:     incidentStart(item.ScheduledUntil),
+				Components: incidentComponentNames(item.Components),
+			},
+			start: *start,
+		})
+	}
+
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return candidates[i].start.Before(candidates[j].start)
+	})
+
+	if len(candidates) > maxUpcomingMaintenance {
+		candidates = candidates[:maxUpcomingMaintenance]
+	}
+
+	windows := make([]state.Maintenance, len(candidates))
+	for index, item := range candidates {
+		windows[index] = item.window
+	}
+
+	return windows
 }
 
 const maxIncidentUpdates = 5

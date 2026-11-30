@@ -91,9 +91,10 @@ publicar. Detalhes e overrides: [DEVELOPMENT.pt-br.md](DEVELOPMENT.pt-br.md).
 
 `schema_version` é independente da versão da aplicação. Mudanças incompatíveis
 incrementam o número; leitores rejeitam versões desconhecidas com
-`ErrUnsupportedSchema`. Cada serviço traz status, regiões, horário da
-observação, latência opcional, erro opcional, `official_url` e `status_url`
-opcionais, além de um histórico. Quando um serviço está degradado ou em queda,
+`ErrUnsupportedSchema`. Cada serviço traz status, regiões, tipo de fonte,
+horário da observação, latência opcional, erro opcional, `official_url` e
+`status_url` opcionais, janelas de manutenção futuras opcionais e um histórico.
+Quando um serviço está degradado ou em queda,
 ele também traz um `incident` opcional com o resumo oficial, impacto, link
 oficial, horários de início e fim, componentes afetados, um tipo
 (`maintenance` para janelas programadas) e até cinco atualizações oficiais

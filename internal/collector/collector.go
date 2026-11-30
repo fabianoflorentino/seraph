@@ -25,6 +25,7 @@ type observation struct {
 	status   state.Status
 	latency  time.Duration
 	incident *state.Incident
+	upcoming []state.Maintenance
 }
 
 // Collector observes services concurrently and normalizes their status.
@@ -163,11 +164,13 @@ func (c *Collector) collect(ctx context.Context, service catalog.Service) state.
 		Category:    string(service.Category),
 		OfficialURL: service.OfficialURL,
 		StatusURL:   service.StatusURL,
+		Source:      string(service.Source.Type),
 		Regions:     service.RegionList(),
 		Status:      result.status,
 		ObservedAt:  &observedAt,
 		LatencyMS:   result.latency.Milliseconds(),
 		Incident:    result.incident,
+		Upcoming:    result.upcoming,
 		Points:      []state.Point{{At: observedAt, Status: result.status}},
 	}
 }
@@ -183,6 +186,7 @@ func failureAt(service catalog.Service, observedAt time.Time, err error) state.S
 		Category:    string(service.Category),
 		OfficialURL: service.OfficialURL,
 		StatusURL:   service.StatusURL,
+		Source:      string(service.Source.Type),
 		Regions:     service.RegionList(),
 		Status:      state.StatusUnknown,
 		ObservedAt:  &observedAt,

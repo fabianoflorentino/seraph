@@ -714,6 +714,68 @@ func TestCollectorReportsIncidentUpdates(t *testing.T) {
 	}
 }
 
+func TestCollectorReportsUpcomingMaintenance(t *testing.T) {
+	t.Parallel()
+
+	start := func(value string) *time.Time {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("parse %q: %v", value, err)
+		}
+
+		return &parsed
+	}
+
+	body := `{"status":{"indicator":"none"},"scheduled_maintenances":[
+		{"name":"W3","status":"scheduled","scheduled_for":"2026-11-21T10:00:00Z"},
+		{"name":"W1","status":"scheduled","scheduled_for":"2026-11-19T10:00:00Z","scheduled_until":"2026-11-19T12:00:00Z","shortlink":"https://stspg.io/w1","components":[{"name":"API","status":"under_maintenance"}]},
+		{"name":"W4","status":"scheduled","scheduled_for":"2026-11-22T10:00:00Z"},
+		{"name":"Past","status":"scheduled","scheduled_for":"2026-11-17T10:00:00Z"},
+		{"name":"Done","status":"completed","scheduled_for":"2026-11-23T10:00:00Z"},
+		{"name":"W2","status":"scheduled","scheduled_for":"2026-11-20T10:00:00Z"}
+	]}`
+
+	server := statusServer(t, body)
+	result := collectOne(t, service("github", server.URL, ""))
+
+	if result.Status != state.StatusOperational {
+		t.Errorf("Status = %q, want operational", result.Status)
+	}
+
+	if result.Source != "statuspage" {
+		t.Errorf("Source = %q, want statuspage", result.Source)
+	}
+
+	want := []string{"W1", "W2", "W3"}
+
+	if len(result.Upcoming) != len(want) {
+		t.Fatalf("Upcoming = %d, want %d", len(result.Upcoming), len(want))
+	}
+
+	for index, name := range want {
+		if result.Upcoming[index].Summary != name {
+			t.Errorf("Upcoming[%d] = %q, want %q", index, result.Upcoming[index].Summary, name)
+		}
+	}
+
+	soonest := result.Upcoming[0]
+	if soonest.URL != "https://stspg.io/w1" {
+		t.Errorf("URL = %q, want maintenance shortlink", soonest.URL)
+	}
+
+	if soonest.StartsAt == nil || !soonest.StartsAt.Equal(*start("2026-11-19T10:00:00Z")) {
+		t.Errorf("StartsAt = %v, want 2026-11-19T10:00:00Z", soonest.StartsAt)
+	}
+
+	if soonest.EndsAt == nil || !soonest.EndsAt.Equal(*start("2026-11-19T12:00:00Z")) {
+		t.Errorf("EndsAt = %v, want 2026-11-19T12:00:00Z", soonest.EndsAt)
+	}
+
+	if !reflect.DeepEqual(soonest.Components, []string{"API"}) {
+		t.Errorf("Components = %v, want [API]", soonest.Components)
+	}
+}
+
 func TestCollectorPreservesOrderAndIsolatesFailures(t *testing.T) {
 	t.Parallel()
 
