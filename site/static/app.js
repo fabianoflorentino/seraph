@@ -2125,7 +2125,7 @@
     filter.textContent = state.statusFilter === "attention"
       ? t("overviewClearFilter")
       : t("incidentsFilter");
-    filter.addEventListener("click", toggleAttentionFilter);
+    filter.addEventListener("click", () => toggleStatusFilter("attention"));
     head.append(filter);
 
     if (changed.length > 0) {
@@ -2714,10 +2714,6 @@
     const outage = services.filter((service) => service.status === "major").length;
     const categories = new Set(services.map((service) => service.category || "other")).size;
     const percent = total > 0 ? Math.round((operational / total) * 100) : 0;
-    const filtering = state.statusFilter !== "";
-    const attentionFiltering = state.statusFilter === "attention";
-    const operationalFiltering = state.statusFilter === "operational";
-    const outageFiltering = state.statusFilter === "outage";
 
     const allCollapsed = state.visibleCategories.length > 0
       && state.visibleCategories.every((category) => state.collapsed.has(category));
@@ -2725,59 +2721,44 @@
       ? t(allCollapsed ? "overviewExpandAll" : "overviewCollapseAll")
       : t("overviewNoGroups");
 
-    const attentionMeta = total === 0
-      ? t("overviewNoServices")
-      : attentionFiltering
-        ? t("overviewClearFilter")
-        : attention === 0
-          ? t("overviewAllGood")
-          : t("overviewFilter");
     const operationalMeta = total === 0
       ? t("overviewNoServices")
-      : operationalFiltering
-        ? t("overviewClearFilter")
-        : operational === 0
-          ? t("overviewNoneOperational")
-          : t("overviewFilter");
+      : t("overviewPercent", { percent });
+    const attentionMeta = total === 0
+      ? t("overviewNoServices")
+      : attention === 0
+        ? t("overviewAllGood")
+        : t("overviewNeedsAttention");
     const outageMeta = total === 0
       ? t("overviewNoServices")
-      : outageFiltering
-        ? t("overviewClearFilter")
-        : outage === 0
-          ? t("overviewNoOutages")
-          : t("overviewFilter");
+      : outage === 0
+        ? t("overviewNoOutages")
+        : t("overviewNeedsAttention");
 
     els.overview.replaceChildren(
       overviewCard(
         t("overviewServices"),
         String(total),
-        filtering ? t("overviewShowAll") : regionLabel(state.region),
+        regionLabel(state.region),
         "",
-        filtering ? clearStatusFilter : null,
       ),
       overviewCard(
         t("overviewOperational"),
         String(operational),
         operationalMeta,
         "ok",
-        operational > 0 || operationalFiltering ? toggleOperationalFilter : null,
-        operationalFiltering,
       ),
       overviewCard(
         t("overviewAttention"),
         String(attention),
         attentionMeta,
         attention > 0 ? "attention" : "ok",
-        attention > 0 || attentionFiltering ? toggleAttentionFilter : null,
-        attentionFiltering,
       ),
       overviewCard(
         t("overviewOutage"),
         String(outage),
         outageMeta,
         outage > 0 ? "outage" : "ok",
-        outage > 0 || outageFiltering ? toggleOutageFilter : null,
-        outageFiltering,
       ),
       overviewCard(
         t("overviewCategories"),
@@ -2787,18 +2768,6 @@
         state.visibleCategories.length > 0 ? toggleAllCategories : null,
       ),
     );
-  }
-
-  function toggleAttentionFilter() {
-    toggleStatusFilter("attention");
-  }
-
-  function toggleOperationalFilter() {
-    toggleStatusFilter("operational");
-  }
-
-  function toggleOutageFilter() {
-    toggleStatusFilter("outage");
   }
 
   function toggleStatusFilter(filter) {

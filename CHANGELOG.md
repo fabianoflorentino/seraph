@@ -92,6 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The overview cards are now a read-only summary; status filtering lives in the
+  pre-filter pills below the toolbar.
 - The container build now targets the internal `seraph.localhost` origin; no
   public DNS name is required.
 - `make preview` now serves the built site in the background and returns the
