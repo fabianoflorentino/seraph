@@ -504,3 +504,253 @@ services:
     source:
       type: statuspage
       url: https://status.sendgrid.com/api/v2/summary.json
+  - slug: fly-io
+    name: Fly.io
+    category: cloud
+    official_url: https://fly.io
+    status_url: https://status.flyio.net
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.flyio.net/api/v2/summary.json
+  - slug: upstash
+    name: Upstash
+    category: cloud
+    official_url: https://upstash.com
+    status_url: https://status.upstash.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.upstash.com/api/v2/summary.json
+  - slug: bunny
+    name: Bunny.net
+    category: cloud
+    official_url: https://bunny.net
+    status_url: https://status.bunny.net
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.bunny.net/api/v2/summary.json
+  - slug: box
+    name: Box
+    category: cloud
+    official_url: https://www.box.com
+    status_url: https://status.box.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.box.com/api/v2/summary.json
+  - slug: 1password
+    name: 1Password
+    category: cloud
+    official_url: https://1password.com
+    status_url: https://status.1password.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.1password.com/api/v2/summary.json
+  - slug: cloudinary
+    name: Cloudinary
+    category: cloud
+    official_url: https://cloudinary.com
+    status_url: https://status.cloudinary.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.cloudinary.com/api/v2/summary.json
+  - slug: contentful
+    name: Contentful
+    category: cloud
+    official_url: https://www.contentful.com
+    status_url: https://status.contentful.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.contentful.com/api/v2/summary.json
+  - slug: bitbucket
+    name: Bitbucket
+    category: cloud
+    official_url: https://bitbucket.org
+    status_url: https://bitbucket.status.atlassian.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://bitbucket.status.atlassian.com/api/v2/summary.json
+  - slug: bitrise
+    name: Bitrise
+    category: cloud
+    official_url: https://bitrise.io
+    status_url: https://status.bitrise.io
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.bitrise.io/api/v2/summary.json
+  - slug: cohere
+    name: Cohere
+    category: ai
+    official_url: https://cohere.com
+    status_url: https://status.cohere.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.cohere.com/api/v2/summary.json
+  - slug: groq
+    name: Groq
+    category: ai
+    official_url: https://groq.com
+    status_url: https://groqstatus.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://groqstatus.com/api/v2/summary.json
+  - slug: mistral
+    name: Mistral AI
+    category: ai
+    official_url: https://mistral.ai
+    status_url: https://status.mistral.ai
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.mistral.ai/api/v2/summary.json
+  - slug: stability-ai
+    name: Stability AI
+    category: ai
+    official_url: https://stability.ai
+    status_url: https://status.stability.ai
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.stability.ai/api/v2/summary.json
+  - slug: pinecone
+    name: Pinecone
+    category: ai
+    official_url: https://www.pinecone.io
+    status_url: https://status.pinecone.io
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.pinecone.io/api/v2/summary.json
+  - slug: elevenlabs
+    name: ElevenLabs
+    category: ai
+    official_url: https://elevenlabs.io
+    status_url: https://status.elevenlabs.io
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.elevenlabs.io/api/v2/summary.json
+  - slug: deepgram
+    name: Deepgram
+    category: ai
+    official_url: https://deepgram.com
+    status_url: https://status.deepgram.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.deepgram.com/api/v2/summary.json
+  - slug: assemblyai
+    name: AssemblyAI
+    category: ai
+    official_url: https://www.assemblyai.com
+    status_url: https://status.assemblyai.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.assemblyai.com/api/v2/summary.json
+  - slug: telnyx
+    name: Telnyx
+    category: telecom
+    official_url: https://telnyx.com
+    status_url: https://status.telnyx.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.telnyx.com/api/v2/summary.json
+  - slug: sinch
+    name: Sinch
+    category: telecom
+    official_url: https://www.sinch.com
+    status_url: https://status.sinch.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.sinch.com/api/v2/summary.json
+  - slug: bird
+    name: Bird
+    category: messaging
+    official_url: https://bird.com
+    status_url: https://status.bird.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.bird.com/api/v2/summary.json
+  - slug: coinbase
+    name: Coinbase
+    category: payments
+    official_url: https://www.coinbase.com
+    status_url: https://status.coinbase.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.coinbase.com/api/v2/summary.json
+  - slug: bigcommerce
+    name: BigCommerce
+    category: ecommerce
+    official_url: https://www.bigcommerce.com
+    status_url: https://status.bigcommerce.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.bigcommerce.com/api/v2/summary.json
+  - slug: vimeo
+    name: Vimeo
+    category: streaming
+    official_url: https://vimeo.com
+    status_url: https://status.vimeo.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.vimeo.com/api/v2/summary.json
+  - slug: dailymotion
+    name: Dailymotion
+    category: streaming
+    official_url: https://www.dailymotion.com
+    status_url: https://status.dailymotion.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.dailymotion.com/api/v2/summary.json
+  - slug: pinterest
+    name: Pinterest
+    category: social
+    official_url: https://www.pinterest.com
+    status_url: https://status.pinterest.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.pinterest.com/api/v2/summary.json

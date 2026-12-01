@@ -55,9 +55,9 @@ serviços que importam. O seraph inverte isso:
 O `seraph sync` lê documentos do Atlassian Statuspage e do status.io, endpoints
 JSON específicos e feeds RSS em paralelo, repete falhas transitórias e falha de
 forma suave por serviço. Ele mescla o snapshot anterior para o painel exibir um
-ranking de disponibilidade de 24h. O catálogo tem 50 serviços entre nuvem, IA,
-social, streaming, jogos, e-commerce, pagamentos e mensagens, incluindo AWS e
-Google Cloud. Serviços sem status page podem ser sondados diretamente em um
+ranking de disponibilidade de 24h. O catálogo tem 75 serviços entre nuvem, IA,
+social, streaming, jogos, e-commerce, pagamentos, mensagens e telecom, incluindo
+AWS e Google Cloud. Serviços sem status page podem ser sondados diretamente em um
 endpoint oficial de saúde, registrando alcance e latência.
 
 ## Privacidade e retenção

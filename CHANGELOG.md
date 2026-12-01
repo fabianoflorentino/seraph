@@ -88,6 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   persisted in the URL.
 - Status pre-filter buttons below the toolbar (all, operational, attention,
   outage, changed), with a compact sort menu.
+- Expanded the catalog to 75 services with official Statuspage sources across
+  cloud, AI, telecom, messaging, payments, ecommerce, streaming, and social
+  (Fly.io, Upstash, Box, 1Password, Cohere, Groq, Mistral, Pinecone, ElevenLabs,
+  Telnyx, Sinch, Bird, Coinbase, BigCommerce, Vimeo, Pinterest, and more).
 
 ### Changed
 
