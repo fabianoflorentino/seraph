@@ -133,6 +133,54 @@
     }
   }
 
+  const OVERLAY_CLOSE_MS = 220;
+
+  function cancelOverlayClose(element) {
+    if (!element) {
+      return;
+    }
+
+    element.classList.remove("is-closing");
+
+    if (element.closeTimer) {
+      window.clearTimeout(element.closeTimer);
+      element.closeTimer = null;
+    }
+  }
+
+  function openOverlay(element) {
+    if (!element) {
+      return;
+    }
+
+    cancelOverlayClose(element);
+    element.hidden = false;
+  }
+
+  function closeOverlay(element) {
+    if (!element || element.hidden) {
+      return;
+    }
+
+    if (prefersReducedMotion) {
+      element.hidden = true;
+
+      return;
+    }
+
+    element.classList.add("is-closing");
+
+    if (element.closeTimer) {
+      window.clearTimeout(element.closeTimer);
+    }
+
+    element.closeTimer = window.setTimeout(() => {
+      element.classList.remove("is-closing");
+      element.hidden = true;
+      element.closeTimer = null;
+    }, OVERLAY_CLOSE_MS);
+  }
+
   function readViewState() {
     const params = new URLSearchParams(window.location.search);
 
@@ -1462,7 +1510,7 @@
     closeShortcuts();
     closeDetail();
     state.paletteOpen = true;
-    els.palette.hidden = false;
+    openOverlay(els.palette);
     els.paletteInput.value = "";
     renderPalette("");
     els.paletteInput.focus();
@@ -1474,7 +1522,7 @@
     }
 
     state.paletteOpen = false;
-    els.palette.hidden = true;
+    closeOverlay(els.palette);
     els.paletteInput.value = "";
     els.paletteInput.removeAttribute("aria-activedescendant");
   }
@@ -1790,7 +1838,7 @@
 
     body.append(detailHistory(service), detailFacts(service));
 
-    els.detail.hidden = false;
+    openOverlay(els.detail);
 
     if (focus) {
       els.detail.querySelector("[data-detail-close]")?.focus?.();
@@ -1799,9 +1847,7 @@
 
   function closeDetail() {
     state.detailSlug = "";
-    if (els.detail) {
-      els.detail.hidden = true;
-    }
+    closeOverlay(els.detail);
   }
 
   function shortcutRows() {
@@ -1842,15 +1888,13 @@
     closeDetail();
     renderShortcuts();
     state.shortcutsOpen = true;
-    els.shortcuts.hidden = false;
+    openOverlay(els.shortcuts);
     els.shortcuts.querySelector("[data-shortcuts-close]")?.focus?.();
   }
 
   function closeShortcuts() {
     state.shortcutsOpen = false;
-    if (els.shortcuts) {
-      els.shortcuts.hidden = true;
-    }
+    closeOverlay(els.shortcuts);
   }
 
   function handleShortcut(event) {
