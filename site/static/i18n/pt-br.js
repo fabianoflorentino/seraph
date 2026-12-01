@@ -154,7 +154,6 @@ window.SERAPH_I18N["pt-br"] = {
   shortcutSearch: "Focar a busca",
   shortcutPalette: "Abrir a paleta de comandos",
   shortcutNavigate: "Navegar entre cards",
-  shortcutIncident: "Expandir o incidente",
   shortcutFavorite: "Alternar favorito",
   shortcutOpen: "Abrir a página de status",
   shortcutDetails: "Abrir detalhes do serviço",

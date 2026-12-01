@@ -13,7 +13,6 @@
     view: "seraph.view.v1",
     collapsed: "seraph.collapsed.v1",
     statuses: "seraph.statuses.v1",
-    expanded: "seraph.expanded.v1",
     sort: "seraph.sort.v1",
     snoozed: "seraph.snoozed.v1",
   };
@@ -56,7 +55,6 @@
     timer: null,
     baseline: {},
     changed: new Set(),
-    expanded: new Set(),
     lastStatuses: {},
     countdownTimer: null,
     nextRefreshAt: 0,
@@ -310,19 +308,6 @@
 
   function saveStatuses(statuses) {
     writeStore(STORAGE.statuses, JSON.stringify(statuses));
-  }
-
-  function loadExpanded() {
-    try {
-      const parsed = JSON.parse(readStore(STORAGE.expanded) || "[]");
-      return new Set(Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : []);
-    } catch {
-      return new Set();
-    }
-  }
-
-  function saveExpanded() {
-    writeStore(STORAGE.expanded, JSON.stringify([...state.expanded]));
   }
 
   function loadSnoozed() {
@@ -972,54 +957,6 @@
     };
   }
 
-  function setIncidentPanel(panel, toggle, expand) {
-    toggle.setAttribute("aria-expanded", String(expand));
-
-    if (prefersReducedMotion || typeof panel.animate !== "function") {
-      panel.hidden = !expand;
-      return;
-    }
-
-    const current = panel.hidden ? 0 : panel.getBoundingClientRect().height;
-
-    panel.getAnimations().forEach((animation) => animation.cancel());
-    panel.style.overflow = "hidden";
-
-    if (expand) {
-      panel.hidden = false;
-
-      const target = panel.scrollHeight;
-      const animation = panel.animate(
-        [
-          { height: `${current}px`, opacity: current === 0 ? 0 : 1, transform: "translateY(-4px)" },
-          { height: `${target}px`, opacity: 1, transform: "translateY(0)" },
-        ],
-        { duration: 240, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
-      );
-
-      animation.onfinish = () => {
-        panel.style.height = "";
-        panel.style.overflow = "";
-      };
-
-      return;
-    }
-
-    const animation = panel.animate(
-      [
-        { height: `${current}px`, opacity: 1, transform: "translateY(0)" },
-        { height: "0px", opacity: 0, transform: "translateY(-4px)" },
-      ],
-      { duration: 200, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
-    );
-
-    animation.onfinish = () => {
-      panel.hidden = true;
-      panel.style.height = "";
-      panel.style.overflow = "";
-    };
-  }
-
   function impactLabel(impact) {
     const key = `impact_${impact || "unknown"}`;
     const dict = I18N[state.lang] || {};
@@ -1328,11 +1265,6 @@
       needsRender = true;
     }
 
-    if (service.incident) {
-      state.expanded.add(slug);
-      saveExpanded();
-    }
-
     if (needsRender) {
       syncURL();
       render();
@@ -1341,11 +1273,6 @@
     const card = document.querySelector(`.card[data-slug="${CSS.escape(slug)}"]`);
     if (!card) {
       return false;
-    }
-
-    const toggle = card.querySelector(".incident-toggle");
-    if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
-      toggle.click();
     }
 
     card.classList.add("card--focus");
@@ -1641,10 +1568,6 @@
     }
   }
 
-  function toggleSelectedIncident() {
-    selectedCard()?.querySelector(".incident-toggle")?.click();
-  }
-
   function toggleSelectedFavorite() {
     selectedCard()?.querySelector(".star")?.click();
   }
@@ -1886,7 +1809,6 @@
       ["/", t("shortcutSearch")],
       ["Ctrl/Cmd+K", t("shortcutPalette")],
       ["j / k", t("shortcutNavigate")],
-      ["i", t("shortcutIncident")],
       ["s", t("shortcutFavorite")],
       ["Enter", t("shortcutOpen")],
       ["d", t("shortcutDetails")],
@@ -2050,13 +1972,6 @@
     if (event.key === "Enter" && (target === document.body || target === document.documentElement)) {
       event.preventDefault();
       openSelected();
-
-      return;
-    }
-
-    if (event.key === "i") {
-      event.preventDefault();
-      toggleSelectedIncident();
 
       return;
     }
@@ -2302,8 +2217,6 @@
 
   function buildIncident(service) {
     const incident = service.incident;
-    const panelID = `incident-panel-${service.slug}`;
-    const expanded = state.expanded.has(service.slug);
 
     const control = document.createElement("span");
     control.className = "incident-control";
@@ -2311,8 +2224,6 @@
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "incident-toggle";
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.setAttribute("aria-controls", panelID);
     toggle.setAttribute("aria-label", t("incidentDetails", { name: service.name }));
 
     const icon =
@@ -2326,33 +2237,16 @@
     toggle.addEventListener("mouseleave", hideIncidentTooltip);
     toggle.addEventListener("blur", hideIncidentTooltip);
 
-    const panel = document.createElement("div");
-    panel.className = "incident-panel";
-    panel.id = panelID;
-    panel.hidden = !expanded;
-
-    panel.append(...incidentContent(service));
-
     toggle.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-
-      const next = toggle.getAttribute("aria-expanded") !== "true";
-      setIncidentPanel(panel, toggle, next);
-
-      if (next) {
-        state.expanded.add(service.slug);
-      } else {
-        state.expanded.delete(service.slug);
-      }
-
-      saveExpanded();
       hideIncidentTooltip();
+      openDetail(service.slug);
     });
 
     control.append(toggle);
 
-    return { control, panel };
+    return control;
   }
 
   function buildCard(service) {
@@ -2408,7 +2302,12 @@
 
     const actions = document.createElement("div");
     actions.className = "card-actions";
-    actions.append(detailsButton, copy, star);
+
+    if (!service.incident) {
+      actions.append(detailsButton);
+    }
+
+    actions.append(copy, star);
 
     header.append(title, actions);
 
@@ -2419,11 +2318,8 @@
     dot.setAttribute("aria-hidden", "true");
     status.append(dot, document.createTextNode(statusLabel(service.status)));
 
-    let incidentPanel = null;
     if (service.incident) {
-      const incident = buildIncident(service);
-      status.append(incident.control);
-      incidentPanel = incident.panel;
+      status.append(buildIncident(service));
     }
 
     const details = document.createElement("p");
@@ -2480,10 +2376,6 @@
     }
 
     article.append(header, tags, status, details);
-
-    if (incidentPanel) {
-      article.append(incidentPanel);
-    }
 
     if (service.error) {
       const error = document.createElement("p");
@@ -3285,7 +3177,6 @@
     state.favorites = new Set(activeCollection().services);
     state.collapsed = loadCollapsed();
     state.baseline = loadStatuses();
-    state.expanded = loadExpanded();
     state.pendingHash = Boolean(window.location.hash);
     saveFavorites();
 

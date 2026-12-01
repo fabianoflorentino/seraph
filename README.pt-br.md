@@ -36,7 +36,7 @@ serviços que importam. O seraph inverte isso:
   duração, com link para o incidente do provedor, além da disponibilidade de 24h
   em cada card.
 - **Navegação rápida** — `/` foca a busca, `Ctrl/Cmd+K` abre a paleta de
-  comandos e `j`/`k` percorrem os cards (`i` expande, `s` favorita, `d` abre
+  comandos e `j`/`k` percorrem os cards (`s` favorita, `d` abre
   detalhes, `Enter` abre o status, `?` mostra os atalhos); região, visão, filtro,
   ordenação e busca ficam na URL. O título da aba e o favicon sinalizam
   incidentes ativos.

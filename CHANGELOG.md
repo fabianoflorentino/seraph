@@ -59,16 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI pipeline with lint, tests, coverage gate, build, and vulnerability scan.
 - Project tooling: Makefile, lefthook, golangci-lint, and Dependabot.
 - Official incident details on degraded and outage cards: an alert icon shows
-  the summary, affected components, and duration in a tooltip on hover and
-  expands the card inline on click.
+  the summary, affected components, and duration in a tooltip on hover and opens
+  the service details on click.
 - Active-incident banner with per-service chips and a one-click attention
   filter.
 - Deep links per service (`#slug`) with a copy-link action and card highlight.
 - Incident panels link to the official incident, show a localized impact badge,
   and distinguish scheduled maintenance from incidents.
 - "Changed since last visit" badge and filter, backed by `localStorage`.
-- Expanded incident cards persist across refreshes, and status changes are
-  announced through an `aria-live` region.
+- Status changes are announced through an `aria-live` region.
 - `/` focuses search, `Esc` clears it, and the header shows a refresh countdown
   that pauses when the tab is hidden.
 - Incident timeline with the recent official updates (status, body, and time).
@@ -76,8 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shareable view state: region, view, status filter, and search are encoded in
   the URL.
 - Per-card 24-hour availability shown next to latency.
-- `Ctrl/Cmd+K` command palette and `j`/`k` card navigation (`i` expands the
-  incident, `s` favorites, `Enter` opens the status page).
+- `Ctrl/Cmd+K` command palette and `j`/`k` card navigation (`s` favorites,
+  `d` opens details, `Enter` opens the status page).
 - Snooze an active incident locally: it leaves the banner and tab indicator
   until it resolves, while the card still shows the real status.
 - Upcoming scheduled maintenance windows from Statuspage, shown in the banner,
@@ -92,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The incident timeline opens in the service details modal instead of expanding
+  the card and stretching its grid row.
 - The overview cards are now a read-only summary; status filtering lives in the
   pre-filter pills below the toolbar.
 - The container build now targets the internal `seraph.localhost` origin; no
