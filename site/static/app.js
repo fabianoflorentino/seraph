@@ -35,6 +35,13 @@
   const SORTS = new Set(["status", "name", "latency", "availability", "changed"]);
   const AVAILABILITY_WINDOW_MS = 24 * 60 * 60 * 1000;
   const MIN_AVAILABILITY_POINTS = 3;
+  // Keep these targets aligned with internal/slo/slo.go and docs/SLO.md.
+  const SLO_FRESHNESS_MS = 30 * 60 * 1000;
+  const SLO_FRESHNESS_TARGET = 99;
+  const SLO_COLLECTION_TARGET = 98;
+  const SLO_AVAILABILITY_TARGET = 99.5;
+  const SLO_WINDOW_DAYS = 30;
+  const SLO_MIN_DAYS = 7;
   const STALE_AFTER_MS = 20 * 60 * 1000;
   const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
@@ -67,6 +74,7 @@
     snoozed: {},
     detailSlug: "",
     shortcutsOpen: false,
+    sloOpen: false,
   };
 
   const els = {
@@ -79,6 +87,11 @@
     segmented: document.querySelector(".segmented"),
     summary: document.getElementById("summary"),
     overview: document.getElementById("overview"),
+    slo: document.getElementById("slo"),
+    sloGrid: document.getElementById("slo-grid"),
+    sloOpen: document.getElementById("slo-open"),
+    sloDialog: document.getElementById("slo-dialog"),
+    sloDialogBody: document.getElementById("slo-dialog-body"),
     incidentsBanner: document.getElementById("incidents-banner"),
     countdown: document.getElementById("refresh-countdown"),
     statusLive: document.getElementById("status-live"),
@@ -1509,6 +1522,7 @@
 
     closeShortcuts();
     closeDetail();
+    closeSLODialog();
     state.paletteOpen = true;
     openOverlay(els.palette);
     els.paletteInput.value = "";
@@ -1886,6 +1900,7 @@
 
     closePalette();
     closeDetail();
+    closeSLODialog();
     renderShortcuts();
     state.shortcutsOpen = true;
     openOverlay(els.shortcuts);
@@ -1931,6 +1946,15 @@
       if (event.key === "Escape") {
         event.preventDefault();
         closeShortcuts();
+      }
+
+      return;
+    }
+
+    if (state.sloOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeSLODialog();
       }
 
       return;
@@ -2855,6 +2879,595 @@
     return row;
   }
 
+  function formatSloPercent(value) {
+    const safe = Number.isFinite(value) ? value : 0;
+
+    return new Intl.NumberFormat(state.lang === "pt-br" ? "pt-BR" : "en", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(safe);
+  }
+
+  function formatDay(value) {
+    const date = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(date.getTime())) {
+      return "";
+    }
+
+    return new Intl.DateTimeFormat(state.lang === "pt-br" ? "pt-BR" : "en", {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).format(date);
+  }
+
+  function formatAge(value) {
+    const minutes = Math.max(0, Math.floor(value / 60_000));
+    if (minutes < 1) {
+      return t("justNow");
+    }
+
+    if (minutes < 60) {
+      return t("durationMinutes", { count: minutes });
+    }
+
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      return t("durationHours", { count: hours });
+    }
+
+    return t("durationDays", { count: Math.floor(hours / 24) });
+  }
+
+  function sloHistoryDays() {
+    const raw = Array.isArray(state.snapshot?.slo_history) ? state.snapshot.slo_history : [];
+
+    return raw
+      .filter((day) => day && typeof day.date === "string")
+      .map((day) => ({
+        date: day.date,
+        freshnessSeconds: Number(day.freshness_seconds) || 0,
+        freshnessPassSeconds: Number(day.freshness_pass_seconds) || 0,
+        sourcesOK: Number(day.sources_ok) || 0,
+        sourcesFailed: Number(day.sources_failed) || 0,
+        runs: Number(day.runs) || 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-SLO_WINDOW_DAYS);
+  }
+
+  function sloSeries(days) {
+    return days
+      .map((day) => {
+        const total = day.sourcesOK + day.sourcesFailed;
+
+        return {
+          date: day.date,
+          freshness: day.freshnessSeconds > 0
+            ? (day.freshnessPassSeconds / day.freshnessSeconds) * 100
+            : null,
+          collection: total > 0 ? (day.sourcesOK / total) * 100 : null,
+        };
+      })
+      .filter((day) => day.freshness !== null || day.collection !== null);
+  }
+
+  function sloAttainment(days) {
+    let freshSeconds = 0;
+    let freshPass = 0;
+    let sourcesOK = 0;
+    let sourcesFailed = 0;
+    let dataDays = 0;
+
+    for (const day of days) {
+      freshSeconds += day.freshnessSeconds;
+      freshPass += day.freshnessPassSeconds;
+      sourcesOK += day.sourcesOK;
+      sourcesFailed += day.sourcesFailed;
+
+      if (day.sourcesOK + day.sourcesFailed > 0) {
+        dataDays++;
+      }
+    }
+
+    const freshness = freshSeconds > 0 ? (freshPass / freshSeconds) * 100 : 0;
+    const collection = (sourcesOK + sourcesFailed) > 0
+      ? (sourcesOK / (sourcesOK + sourcesFailed)) * 100
+      : 0;
+    const enough = dataDays >= SLO_MIN_DAYS;
+
+    return {
+      freshness,
+      collection,
+      dataDays,
+      enough,
+      freshnessMet: enough && freshness >= SLO_FRESHNESS_TARGET,
+      collectionMet: enough && collection >= SLO_COLLECTION_TARGET,
+    };
+  }
+
+  function sloCurrent() {
+    const snapshot = state.snapshot;
+    const generated = Date.parse(snapshot?.generated_at || "");
+    const age = Number.isNaN(generated) ? 0 : Math.max(0, Date.now() - generated);
+    const ok = Number(snapshot?.sources?.ok) || 0;
+    const failed = Number(snapshot?.sources?.failed) || 0;
+    const total = ok + failed;
+    const collection = total > 0 ? (ok / total) * 100 : 0;
+
+    return {
+      age,
+      freshnessPass: !Number.isNaN(generated) && age <= SLO_FRESHNESS_MS,
+      ok,
+      failed,
+      total,
+      collection,
+      collectionPass: total > 0 && collection >= SLO_COLLECTION_TARGET,
+    };
+  }
+
+  function sloAvailability() {
+    const now = snapshotNow();
+    let count = 0;
+    let sum = 0;
+    let min = Infinity;
+    let below = 0;
+
+    for (const service of state.snapshot?.services || []) {
+      const stats = availabilityFor(service, now);
+      if (!stats) {
+        continue;
+      }
+
+      count++;
+      sum += stats.availability;
+      min = Math.min(min, stats.availability);
+
+      if (stats.availability < SLO_AVAILABILITY_TARGET) {
+        below++;
+      }
+    }
+
+    if (count === 0) {
+      return null;
+    }
+
+    return { count, average: sum / count, min, below };
+  }
+
+  function sloStatus(kind, label) {
+    const status = document.createElement("span");
+    status.className = "status slo-status";
+    status.dataset.status = kind;
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.setAttribute("aria-hidden", "true");
+
+    status.append(dot, document.createTextNode(label));
+
+    return status;
+  }
+
+  function sloTag(label) {
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = label;
+
+    return tag;
+  }
+
+  function sloHistoryStatus(met, enough) {
+    if (!enough) {
+      return sloStatus("unknown", t("sloCollectingShort"));
+    }
+
+    return sloStatus(met ? "operational" : "major", met ? t("sloPass") : t("sloFail"));
+  }
+
+  function shiftDate(date, days) {
+    const value = new Date(`${date}T00:00:00Z`);
+    value.setUTCDate(value.getUTCDate() + days);
+
+    return value.toISOString().slice(0, 10);
+  }
+
+  function sloHistoryStrip(series, key, target, label) {
+    const strip = document.createElement("div");
+    strip.className = "history slo-history";
+    strip.setAttribute("role", "img");
+    strip.setAttribute("aria-label", label);
+
+    if (series.length === 0) {
+      strip.classList.add("slo-history--empty");
+      strip.textContent = t("sloNoHistory");
+
+      return strip;
+    }
+
+    const end = series[series.length - 1].date;
+    const byDate = new Map(series.map((day) => [day.date, day]));
+
+    for (let offset = SLO_WINDOW_DAYS - 1; offset >= 0; offset--) {
+      const date = shiftDate(end, -offset);
+      const day = byDate.get(date);
+      const value = day ? day[key] : null;
+      const cell = document.createElement("span");
+
+      if (value === null || value === undefined) {
+        cell.dataset.status = "unknown";
+        cell.title = `${formatDay(date)} · ${t("sloNoData")}`;
+      } else {
+        cell.dataset.status = value >= target ? "operational" : "degraded";
+        cell.title = `${formatDay(date)} · ${formatSloPercent(value)}%`;
+      }
+
+      strip.append(cell);
+    }
+
+    return strip;
+  }
+
+  function sloBadge(met, enough, days) {
+    const badge = document.createElement("span");
+
+    if (!enough) {
+      badge.className = "slo-badge slo-badge--collecting";
+      badge.textContent = t("sloCollecting", { days, min: SLO_MIN_DAYS });
+
+      return badge;
+    }
+
+    if (met) {
+      badge.className = "slo-badge slo-badge--met";
+      badge.textContent = t("sloMet");
+
+      return badge;
+    }
+
+    badge.className = "slo-badge slo-badge--below";
+    badge.textContent = t("sloBelow");
+
+    return badge;
+  }
+
+  function sloCard({ label, value, meta, tone, pill, spark, footer }) {
+    const card = document.createElement("article");
+    card.className = `overview-card slo-card${tone ? ` overview-card--${tone}` : ""}`;
+
+    const head = document.createElement("div");
+    head.className = "slo-card-head";
+
+    const labelEl = document.createElement("span");
+    labelEl.className = "overview-label";
+    labelEl.textContent = label;
+
+    head.append(labelEl);
+
+    if (pill) {
+      head.append(pill);
+    }
+
+    const valueEl = document.createElement("strong");
+    valueEl.className = "overview-value";
+    valueEl.textContent = value;
+
+    const metaEl = document.createElement("span");
+    metaEl.className = "overview-meta";
+    metaEl.textContent = meta;
+
+    card.append(head, valueEl, metaEl);
+
+    if (spark) {
+      card.append(spark);
+    }
+
+    if (footer) {
+      card.append(footer);
+    }
+
+    return card;
+  }
+
+  function sloFooter(percent, met, enough, days) {
+    const foot = document.createElement("div");
+    foot.className = "slo-foot";
+
+    const windowEl = document.createElement("span");
+    windowEl.className = "slo-window";
+    windowEl.textContent = days > 0
+      ? t("sloWindow", { percent: formatSloPercent(percent) })
+      : t("sloWindowEmpty");
+
+    foot.append(windowEl, sloBadge(met, enough, days));
+
+    return foot;
+  }
+
+  function renderSLO() {
+    if (!els.slo) {
+      return;
+    }
+
+    if (!state.snapshot || !Array.isArray(state.snapshot.services)) {
+      els.slo.hidden = true;
+
+      return;
+    }
+
+    const current = sloCurrent();
+    const days = sloHistoryDays();
+    const series = sloSeries(days);
+    const attainment = sloAttainment(days);
+    const availability = sloAvailability();
+
+    const freshnessCard = sloCard({
+      label: t("sloFreshness"),
+      value: formatAge(current.age),
+      meta: t("sloTargetFreshness"),
+      tone: current.freshnessPass ? "ok" : "outage",
+      pill: sloStatus(
+        current.freshnessPass ? "operational" : "major",
+        current.freshnessPass ? t("sloPass") : t("sloFail"),
+      ),
+      spark: sloHistoryStrip(series, "freshness", SLO_FRESHNESS_TARGET, t("sloChartFreshness")),
+      footer: sloFooter(
+        attainment.freshness,
+        attainment.freshnessMet,
+        attainment.enough,
+        attainment.dataDays,
+      ),
+    });
+
+    const collectionCard = sloCard({
+      label: t("sloCollection"),
+      value: `${formatSloPercent(current.collection)}%`,
+      meta: t("sloSources", { ok: current.ok, total: current.total }),
+      tone: current.collectionPass ? "ok" : "outage",
+      pill: sloStatus(
+        current.collectionPass ? "operational" : "major",
+        current.collectionPass ? t("sloPass") : t("sloFail"),
+      ),
+      spark: sloHistoryStrip(series, "collection", SLO_COLLECTION_TARGET, t("sloChartCollection")),
+      footer: sloFooter(
+        attainment.collection,
+        attainment.collectionMet,
+        attainment.enough,
+        attainment.dataDays,
+      ),
+    });
+
+    const note = document.createElement("p");
+    note.className = "slo-note";
+    note.textContent = t("sloInformational");
+
+    const availabilityCard = sloCard({
+      label: t("sloServices24h"),
+      value: availability ? `${formatSloPercent(availability.average)}%` : "—",
+      meta: availability
+        ? t("sloServices24hMeta", {
+          min: formatSloPercent(availability.min),
+          count: availability.count,
+        })
+        : t("sloNoSamples"),
+      tone: "",
+      pill: sloTag(t("sloInfo")),
+      spark: null,
+      footer: note,
+    });
+
+    els.sloGrid.replaceChildren(freshnessCard, collectionCard, availabilityCard);
+    els.slo.hidden = false;
+  }
+
+  function renderSLODialog() {
+    if (!els.sloDialogBody) {
+      return;
+    }
+
+    const current = sloCurrent();
+    const days = sloHistoryDays();
+    const series = sloSeries(days);
+    const attainment = sloAttainment(days);
+    const availability = sloAvailability();
+
+    const body = els.sloDialogBody;
+    body.replaceChildren();
+
+    const tableSection = document.createElement("section");
+    tableSection.className = "slo-dialog-section";
+
+    const table = document.createElement("table");
+    table.className = "slo-table";
+
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+
+    for (const key of [
+      "sloTableSli",
+      "sloTableCurrent",
+      "sloTableWindow",
+      "sloTableTarget",
+      "sloTableStatus",
+    ]) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = t(key);
+      headRow.append(th);
+    }
+
+    thead.append(headRow);
+
+    const tbody = document.createElement("tbody");
+    const rows = [
+      {
+        label: t("sloFreshness"),
+        current: formatAge(current.age),
+        window: attainment.dataDays > 0 ? `${formatSloPercent(attainment.freshness)}%` : "—",
+        target: t("sloTargetFreshnessLong"),
+        status: sloHistoryStatus(attainment.freshnessMet, attainment.enough),
+      },
+      {
+        label: t("sloCollection"),
+        current: `${formatSloPercent(current.collection)}%`,
+        window: attainment.dataDays > 0 ? `${formatSloPercent(attainment.collection)}%` : "—",
+        target: t("sloTargetCollection"),
+        status: sloHistoryStatus(attainment.collectionMet, attainment.enough),
+      },
+      {
+        label: t("sloServices24h"),
+        current: availability ? `${formatSloPercent(availability.average)}%` : "—",
+        window: "—",
+        target: t("sloInformational"),
+        status: sloTag(t("sloInfo")),
+      },
+      {
+        label: t("sloAvailability"),
+        current: "—",
+        window: "—",
+        target: t("sloTargetAvailability"),
+        status: sloTag(t("sloExternal")),
+      },
+    ];
+
+    for (const row of rows) {
+      const tr = document.createElement("tr");
+
+      for (const value of [row.label, row.current, row.window, row.target]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+
+      const statusCell = document.createElement("td");
+      statusCell.append(row.status);
+      tr.append(statusCell);
+      tbody.append(tr);
+    }
+
+    table.append(thead, tbody);
+    tableSection.append(table);
+    body.append(tableSection);
+
+    const chartSection = document.createElement("section");
+    chartSection.className = "slo-dialog-section";
+
+    const chartTitle = document.createElement("h3");
+    chartTitle.textContent = t("sloChartTitle");
+    chartSection.append(chartTitle);
+
+    if (series.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "slo-note-block";
+      empty.textContent = t("sloNoHistory");
+      chartSection.append(empty);
+    } else {
+      for (const [key, target, label, percent] of [
+        ["freshness", SLO_FRESHNESS_TARGET, t("sloChartFreshness"), attainment.freshness],
+        ["collection", SLO_COLLECTION_TARGET, t("sloChartCollection"), attainment.collection],
+      ]) {
+        const head = document.createElement("div");
+        head.className = "slo-chart-head";
+
+        const name = document.createElement("span");
+        name.textContent = key === "freshness" ? t("sloFreshness") : t("sloCollection");
+
+        const value = document.createElement("span");
+        value.className = "slo-window";
+        value.textContent = attainment.dataDays > 0
+          ? t("sloWindow", { percent: formatSloPercent(percent) })
+          : t("sloWindowEmpty");
+
+        head.append(name, value);
+
+        const strip = sloHistoryStrip(series, key, target, label);
+        strip.classList.add("slo-history--modal");
+        chartSection.append(head, strip);
+      }
+
+      const range = document.createElement("p");
+      range.className = "slo-chart-range";
+      const end = series[series.length - 1].date;
+      range.textContent = t("sloRange", {
+        first: formatDay(shiftDate(end, -(SLO_WINDOW_DAYS - 1))),
+        last: formatDay(end),
+      });
+      chartSection.append(range);
+    }
+
+    body.append(chartSection);
+
+    const budgetSection = document.createElement("section");
+    budgetSection.className = "slo-dialog-section";
+
+    const budgetTitle = document.createElement("h3");
+    budgetTitle.textContent = t("sloErrorBudgetTitle");
+
+    const budget = document.createElement("ul");
+    budget.className = "slo-budget";
+
+    for (const key of ["sloErrorBudgetFreshness", "sloErrorBudgetCollection"]) {
+      const li = document.createElement("li");
+      li.textContent = t(key);
+      budget.append(li);
+    }
+
+    const policyTitle = document.createElement("h3");
+    policyTitle.textContent = t("sloPolicyTitle");
+
+    const policy = document.createElement("ul");
+    policy.className = "slo-policy";
+
+    for (const key of ["sloPolicyBurn", "sloPolicyExhausted"]) {
+      const li = document.createElement("li");
+      li.textContent = t(key);
+      policy.append(li);
+    }
+
+    budgetSection.append(budgetTitle, budget, policyTitle, policy);
+    body.append(budgetSection);
+
+    const notes = document.createElement("section");
+    notes.className = "slo-dialog-section";
+
+    for (const key of ["sloHistoryNote", "sloAvailabilityNote"]) {
+      const paragraph = document.createElement("p");
+      paragraph.className = "slo-note-block";
+      paragraph.textContent = t(key);
+      notes.append(paragraph);
+    }
+
+    const docs = document.createElement("p");
+    docs.className = "slo-docs";
+
+    const link = document.createElement("a");
+    link.href = t("sloDocs");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = t("sloDocsLabel");
+    docs.append(link);
+    notes.append(docs);
+    body.append(notes);
+  }
+
+  function openSLODialog() {
+    if (!els.sloDialog) {
+      return;
+    }
+
+    closePalette();
+    closeDetail();
+    closeShortcuts();
+    state.sloOpen = true;
+    renderSLODialog();
+    openOverlay(els.sloDialog);
+    els.sloDialog.querySelector("[data-slo-close]")?.focus?.();
+  }
+
+  function closeSLODialog() {
+    state.sloOpen = false;
+    closeOverlay(els.sloDialog);
+  }
+
   function toggleAllCategories() {
     if (state.visibleCategories.length === 0) {
       return;
@@ -2926,6 +3539,7 @@
     applySelection(false);
     renderIncidents();
     renderAvailability();
+    renderSLO();
     renderFavoritesTools();
     renderStatusFilters();
     renderSortControl();
@@ -2933,6 +3547,10 @@
 
     if (state.detailSlug) {
       openDetail(state.detailSlug, false);
+    }
+
+    if (state.sloOpen) {
+      renderSLODialog();
     }
 
     const generated = state.snapshot?.generated_at;
@@ -3117,6 +3735,12 @@
       }
     });
     els.shortcutsOpen.addEventListener("click", openShortcuts);
+    els.sloOpen?.addEventListener("click", openSLODialog);
+    els.sloDialog?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-slo-close]")) {
+        closeSLODialog();
+      }
+    });
     els.detail.addEventListener("click", (event) => {
       if (event.target.closest("[data-detail-close]")) {
         closeDetail();

@@ -12,6 +12,7 @@ import (
 
 	"github.com/fabianoflorentino/seraph/internal/catalog"
 	"github.com/fabianoflorentino/seraph/internal/collector"
+	"github.com/fabianoflorentino/seraph/internal/slo"
 	"github.com/fabianoflorentino/seraph/internal/state"
 )
 
@@ -63,13 +64,22 @@ func newSyncCommand(opts *rootOptions) *cobra.Command {
 			}
 
 			outPath := filepath.Join(cfg.OutDir, "state.json")
-			snapshot := state.NewSnapshot(time.Now(), services)
+			now := time.Now()
+			snapshot := state.NewSnapshot(now, services)
 			snapshot.Sources = sources
 
-			if previous, err := state.Read(outPath); err == nil {
+			previous, readErr := state.Read(outPath)
+			if readErr == nil {
 				snapshot.Services = state.MergeHistory(previous, snapshot.Services, state.DefaultHistoryLimit)
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				logger.Warn("could not read previous snapshot", "error", err)
+				snapshot.SLOHistory = slo.UpdateHistory(
+					previous.SLOHistory, previous.GeneratedAt, now, sources,
+				)
+			} else {
+				if !errors.Is(readErr, fs.ErrNotExist) {
+					logger.Warn("could not read previous snapshot", "error", readErr)
+				}
+
+				snapshot.SLOHistory = slo.UpdateHistory(nil, time.Time{}, now, sources)
 			}
 
 			if err := state.WriteAtomic(outPath, snapshot); err != nil {

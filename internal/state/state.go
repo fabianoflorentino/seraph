@@ -89,11 +89,22 @@ type Sources struct {
 	Failed int `json:"failed"`
 }
 
+// SLODay is one UTC day of reliability samples for the status board.
+type SLODay struct {
+	Date                 string `json:"date"`
+	FreshnessSeconds     int64  `json:"freshness_seconds"`
+	FreshnessPassSeconds int64  `json:"freshness_pass_seconds"`
+	SourcesOK            int    `json:"sources_ok"`
+	SourcesFailed        int    `json:"sources_failed"`
+	Runs                 int    `json:"runs"`
+}
+
 // Snapshot is the static JSON document served by the dashboard.
 type Snapshot struct {
 	SchemaVersion int       `json:"schema_version"`
 	GeneratedAt   time.Time `json:"generated_at"`
 	Sources       Sources   `json:"sources"`
+	SLOHistory    []SLODay  `json:"slo_history,omitempty"`
 	Services      []Service `json:"services"`
 }
 

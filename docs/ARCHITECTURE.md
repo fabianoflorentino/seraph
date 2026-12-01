@@ -41,6 +41,7 @@ Design constraints:
 | CLI              | `cmd/seraph`, `internal/cmd` | Command tree, config resolution, logging.        |
 | Catalog          | `internal/catalog`           | Load, validate, and merge YAML packs.            |
 | State            | `internal/state`             | Snapshot schema, atomic JSON writes, reads.      |
+| SLO              | `internal/slo`               | Current and rolling freshness and collection objectives. |
 | Config           | `internal/config`            | File + `SERAPH_*` environment + flag precedence. |
 | Collectors       | `internal/collector`         | Statuspage, status.io, JSON, RSS, and probe observations. |
 | Site             | `site/`                      | Hugo site: dashboard, i18n, favorites.           |
@@ -66,10 +67,11 @@ Design constraints:
 | Path                 | Purpose                                                      |
 | -------------------- | ------------------------------------------------------------ |
 | `cmd/seraph`         | Entry point; prints errors and sets the exit code.           |
-| `internal/cmd`       | `version`, `sync`, `validate`; shared config/logger helpers. |
+| `internal/cmd`       | `version`, `sync`, `validate`, `slo`; shared config/logger helpers. |
 | `internal/config`    | Typed configuration with validation and env overrides.       |
 | `internal/catalog`   | Catalog types, validation rules, pack loading.               |
 | `internal/collector` | Statuspage client, retries, concurrency, status mapping.     |
+| `internal/slo`       | Freshness, collection, and rolling SLO attainment.           |
 | `internal/state`     | Snapshot types, atomic persistence, schema version guard.    |
 | `internal/version`   | Build metadata injected with `-ldflags`.                     |
 | `catalog/packs`      | YAML service definitions grouped by audience/region.         |
@@ -105,6 +107,10 @@ at five-minute cadence), and the dashboard computes a 24-hour availability
 ranking from those points. The dashboard links cards to `status_url` when
 present, falling back to `official_url`. It treats every field as optional
 except `slug`, `name`, `category`, `regions`, and `status`.
+
+At the top level, `sources` summarizes the last run and an optional
+`slo_history` keeps up to 30 UTC days of freshness seconds and source counts
+for the reliability panel. `seraph slo` reads the same fields.
 
 Favorites and named collections are deliberately **not** in the snapshot. They
 live in `localStorage` under `seraph.*.v1` keys, so the published artifact stays

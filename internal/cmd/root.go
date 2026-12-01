@@ -50,6 +50,7 @@ Favorites live in the browser, so no account or database is required.`,
 		newCatalogCommand(opts),
 		newSyncCommand(opts),
 		newValidateCommand(opts),
+		newSLOCommand(opts),
 	)
 
 	return cmd

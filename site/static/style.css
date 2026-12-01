@@ -544,6 +544,240 @@ main {
   box-shadow: var(--shadow), 0 0 28px rgba(251, 191, 36, 0.12), var(--highlight);
 }
 
+.slo {
+  margin: 0 0 1.4rem;
+}
+
+.slo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.slo-title {
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+.slo-subtitle {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.slo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.slo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.slo-card .overview-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.slo-card .overview-meta {
+  overflow: visible;
+  white-space: normal;
+}
+
+.slo-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.slo-status[data-status="operational"] .dot {
+  background: var(--operational);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.12);
+}
+
+.slo-status[data-status="degraded"] .dot {
+  background: var(--degraded);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.12);
+}
+
+.slo-status[data-status="major"] .dot {
+  background: var(--major);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.12);
+}
+
+.slo-status[data-status="unknown"] .dot {
+  background: var(--unknown);
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.12);
+}
+
+.slo-history {
+  margin-top: 0.6rem;
+}
+
+.slo-history.slo-history--empty {
+  display: block;
+  height: auto;
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
+.slo-history.slo-history--modal {
+  margin-top: 0.35rem;
+}
+
+.slo-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.slo-chart-head .slo-window {
+  color: var(--muted);
+}
+
+.slo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.slo-window {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.slo-badge {
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.35);
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  padding: 0.12rem 0.45rem;
+  text-transform: uppercase;
+}
+
+.slo-badge--met {
+  border-color: rgba(74, 222, 128, 0.4);
+  color: var(--operational);
+}
+
+.slo-badge--below {
+  border-color: rgba(251, 191, 36, 0.4);
+  color: var(--degraded);
+}
+
+.slo-badge--collecting {
+  border-color: var(--card-border);
+  color: var(--muted);
+}
+
+.slo-note {
+  margin: 0.35rem 0 0;
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
+.slo-dialog-section {
+  margin: 0 0 1.4rem;
+}
+
+.slo-dialog-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.slo-chart-range {
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
+.slo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.slo-table th,
+.slo-table td {
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--card-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.slo-table th {
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.slo-table td:last-child,
+.slo-table th:last-child {
+  text-align: right;
+}
+
+.slo-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.slo-table .slo-status {
+  float: right;
+  font-size: 0.78rem;
+}
+
+.slo-table .tag {
+  float: right;
+}
+
+.slo-budget,
+.slo-policy {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.slo-budget li,
+.slo-policy li {
+  margin: 0.25rem 0;
+}
+
+.slo-docs {
+  margin-top: 0.6rem;
+}
+
+.slo-docs a {
+  color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+.slo-note-block {
+  margin: 0.5rem 0 0;
+  color: #64748b;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
 .favorites-tools {
   display: flex;
   align-items: flex-start;
@@ -1393,6 +1627,10 @@ footer a {
 
   .overview {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .slo-grid {
+    grid-template-columns: 1fr;
   }
 }
 

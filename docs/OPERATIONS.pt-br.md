@@ -52,6 +52,7 @@ make validate    # apenas validação do catálogo
 make catalog-inspect CATALOG_TARGET=example.com
 make catalog-audit
 make sync        # grava site/static/data/state.json
+make slo         # frescor, saúde da coleta e uptime de 24h
 make preview     # compila o Hugo e serve em http://localhost:18742
 make test        # race + shuffle
 make coverage    # cobertura total
@@ -63,6 +64,7 @@ O ambiente completo está em [DEVELOPMENT.pt-br.md](DEVELOPMENT.pt-br.md). Sem `
 ```bash
 go run ./cmd/seraph validate --catalog catalog/packs
 go run ./cmd/seraph sync --catalog catalog/packs
+go run ./cmd/seraph slo
 docker compose run --rm --no-deps site hugo --minify --gc
 python3 -m http.server -d site/public 18742
 ```
@@ -130,6 +132,8 @@ existe. A precedência é **flag > ambiente > arquivo > padrão**.
   backoff exponencial (1 min, dobrando até 1 h) antes de o job falhar de vez.
 - O painel mostra um banner de erro quando não consegue buscar o snapshot e
   mantém os últimos dados renderizados.
+- Objetivos de nível de serviço: veja [SLO.pt-br.md](SLO.pt-br.md) e rode
+  `seraph slo` para conferir frescor e coleta contra as metas.
 
 ## Solução de problemas
 

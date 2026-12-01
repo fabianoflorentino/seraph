@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fabianoflorentino/seraph/internal/slo"
 	"github.com/fabianoflorentino/seraph/internal/state"
 )
 
@@ -121,5 +122,28 @@ func TestSyncCollectsStatuspage(t *testing.T) {
 
 	if snap.Sources.OK != 1 || snap.Sources.Failed != 0 {
 		t.Errorf("Sources = %+v, want 1 ok and 0 failed", snap.Sources)
+	}
+
+	var freshSeconds, freshPass int64
+
+	var sourcesOK, runs int
+
+	for _, day := range snap.SLOHistory {
+		freshSeconds += day.FreshnessSeconds
+		freshPass += day.FreshnessPassSeconds
+		sourcesOK += day.SourcesOK
+		runs += day.Runs
+	}
+
+	if freshSeconds == 0 {
+		t.Error("SLOHistory freshness seconds = 0, want the gap since the previous snapshot")
+	}
+
+	if want := int64(slo.FreshnessTarget / time.Second); freshPass != want {
+		t.Errorf("SLOHistory freshness pass = %d, want %d", freshPass, want)
+	}
+
+	if sourcesOK != 1 || runs != 1 {
+		t.Errorf("SLOHistory sources/runs = %d/%d, want 1/1", sourcesOK, runs)
 	}
 }

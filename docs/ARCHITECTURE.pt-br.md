@@ -41,6 +41,7 @@ Restrições de projeto:
 | CLI          | `cmd/seraph`, `internal/cmd` | Árvore de comandos, config, logs.                 |
 | Catálogo     | `internal/catalog`           | Carregar, validar e mesclar packs YAML.           |
 | Estado       | `internal/state`             | Schema do snapshot, escrita atômica, leitura.     |
+| SLO          | `internal/slo`               | Objetivos atuais e móveis de frescor e coleta.    |
 | Config       | `internal/config`            | Arquivo + ambiente `SERAPH_*` + flags.            |
 | Coletores    | `internal/collector`         | Observações de status page, status.io, JSON, RSS e probe. |
 | Site         | `site/`                      | Site Hugo: painel, i18n, favoritos.               |
@@ -65,10 +66,11 @@ Restrições de projeto:
 | Caminho              | Propósito                                                    |
 | -------------------- | ------------------------------------------------------------ |
 | `cmd/seraph`         | Ponto de entrada; imprime erros e define o código de saída.  |
-| `internal/cmd`       | `version`, `sync`, `validate`; helpers de config e logger.   |
+| `internal/cmd`       | `version`, `sync`, `validate`, `slo`; helpers de config e logger. |
 | `internal/config`    | Configuração tipada com validação e overrides de ambiente.   |
 | `internal/catalog`   | Tipos do catálogo, regras de validação, carregamento de packs. |
 | `internal/collector` | Cliente Statuspage, retentativas, concorrência, mapeamento.   |
+| `internal/slo`       | Frescor, coleta e alcance móvel de SLO.                      |
 | `internal/state`     | Tipos do snapshot, persistência atômica, versão de schema.   |
 | `internal/version`   | Metadados de build via `-ldflags`.                           |
 | `catalog/packs`      | Definições YAML agrupadas por público/região.                |
@@ -106,6 +108,10 @@ ranking de disponibilidade de 24h a partir desses pontos. O painel usa
 `status_url` como link do card quando presente, com fallback para `official_url`.
 Trata todo campo como opcional, exceto `slug`, `name`, `category`, `regions` e
 `status`.
+
+No nível superior, `sources` resume a última execução e um `slo_history`
+opcional guarda até 30 dias UTC de segundos de frescor e contagens de fontes
+para o painel de confiabilidade. O `seraph slo` lê os mesmos campos.
 
 Favoritos e coleções nomeadas **não** entram no snapshot. Eles ficam no
 `localStorage` sob chaves `seraph.*.v1`, mantendo o artefato público anônimo e

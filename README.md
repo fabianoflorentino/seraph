@@ -31,6 +31,8 @@ care about. seraph inverts that:
 - **At a glance** — overview cards, operational/attention/outage filters,
   collapsible categories, and a 24-hour availability ranking once history
   builds up.
+- **Reliability (SLO)** — current freshness and collection, rolling 30-day
+  attainment, and a daily trend, with the error-budget policy one click away.
 - **Incident context** — degraded/outage cards show the official incident
   summary, a timeline of recent updates, impact, scope, and duration, with a
   link to the provider incident, plus per-card 24-hour availability.
@@ -141,9 +143,11 @@ python3 -m http.server -d site/public 18742
 | `catalog audit`   | Collect every source and report health.             |
 | `validate`        | Validate every catalog pack; no network access.     |
 | `sync`            | Collect services and write the snapshot.            |
+| `slo`             | Report freshness, collection health, and 24h uptime. |
 
 Global flags: `--config <path>`, `--log-level <level>`. `sync` and `validate`
-accept `--catalog <dir>` (default `catalog/packs`).
+accept `--catalog <dir>` (default `catalog/packs`); `slo` accepts
+`--state <path>` (default `<out_dir>/state.json`) and `--json`.
 
 ```bash
 seraph --help

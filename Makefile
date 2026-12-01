@@ -34,7 +34,7 @@ COMMIT?=$(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE?=$(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS=-ldflags "-X github.com/fabianoflorentino/seraph/internal/version.Version=$(VERSION) -X github.com/fabianoflorentino/seraph/internal/version.Commit=$(COMMIT) -X github.com/fabianoflorentino/seraph/internal/version.Date=$(DATE)"
 
-.PHONY: all build clean test coverage lint lint-fix fmt vet run sync validate catalog-add \
+.PHONY: all build clean test coverage lint lint-fix fmt vet run sync slo validate catalog-add \
 	catalog-inspect catalog-audit site-build \
 	preview preview/logs preview/status preview/stop check docker-build docker-run docker-push \
 	dev/up dev/down dev/logs dev/ps dev/shell dev/collect dev/rebuild dev/reset help
@@ -91,6 +91,10 @@ run: build
 ## sync: Collect services and write the dashboard snapshot
 sync: build
 	./bin/$(BINARY_NAME) sync --catalog $(CATALOG_DIR)
+
+## slo: Report snapshot freshness, collection health, and availability
+slo: build
+	./bin/$(BINARY_NAME) slo
 
 ## validate: Validate the catalog only
 validate: build

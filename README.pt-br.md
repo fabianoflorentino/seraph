@@ -31,6 +31,8 @@ serviços que importam. O seraph inverte isso:
 - **Visão rápida** — cards de resumo, filtros de operacionais/atenção/queda,
   categorias recolhíveis e ranking de disponibilidade de 24h quando houver
   histórico.
+- **Confiabilidade (SLO)** — frescor e coleta atuais, alcance móvel de 30 dias e
+  tendência diária, com a política de orçamento de erro a um clique.
 - **Contexto do incidente** — cards degradados/em queda mostram o resumo
   oficial, uma linha do tempo das atualizações recentes, impacto, escopo e
   duração, com link para o incidente do provedor, além da disponibilidade de 24h
@@ -144,9 +146,11 @@ python3 -m http.server -d site/public 18742
 | `catalog audit`   | Coleta todas as fontes e reporta a saúde.             |
 | `validate`        | Valida todos os packs do catálogo; sem rede.          |
 | `sync`            | Coleta os serviços e grava o snapshot.                |
+| `slo`             | Reporta frescor, saúde da coleta e uptime de 24h.     |
 
 Flags globais: `--config <path>`, `--log-level <level>`. `sync` e `validate`
-aceitam `--catalog <dir>` (padrão `catalog/packs`).
+aceitam `--catalog <dir>` (padrão `catalog/packs`); `slo` aceita
+`--state <path>` (padrão `<out_dir>/state.json`) e `--json`.
 
 ```bash
 seraph --help

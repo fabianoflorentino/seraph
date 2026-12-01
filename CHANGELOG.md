@@ -92,6 +92,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cloud, AI, telecom, messaging, payments, ecommerce, streaming, and social
   (Fly.io, Upstash, Box, 1Password, Cohere, Groq, Mistral, Pinecone, ElevenLabs,
   Telnyx, Sinch, Bird, Coinbase, BigCommerce, Vimeo, Pinterest, and more).
+- Reliability (SLO) panel on the home page with current freshness and
+  collection SLIs, rolling 30-day attainment, a daily trend, the error budget,
+  and the 7-day attestation rule; `state.json` now carries a 30-day
+  `slo_history`.
+- Added `seraph slo` to report snapshot freshness, collection health, and
+  24-hour service availability against the documented SLOs, plus bilingual
+  `docs/SLO.md` and `docs/SLO.pt-br.md`.
 
 ### Changed
 

@@ -92,6 +92,17 @@
 
     <section id="overview" class="overview" aria-label="Overview" data-i18n-aria="overview"></section>
 
+    <section id="slo" class="slo" aria-labelledby="slo-title" hidden>
+      <div class="slo-head">
+        <div>
+          <h2 id="slo-title" class="slo-title" data-i18n="sloTitle">Reliability (SLO)</h2>
+          <p class="slo-subtitle" data-i18n="sloSubtitle">30-day rolling window · demonstrative</p>
+        </div>
+        <button id="slo-open" class="ghost" type="button" data-i18n="sloDetails" aria-haspopup="dialog" aria-controls="slo-dialog">Details</button>
+      </div>
+      <div id="slo-grid" class="slo-grid"></div>
+    </section>
+
     <section id="favorites-tools" class="favorites-tools" aria-labelledby="favorites-title" hidden>
       <div class="favorites-copy">
         <h2 id="favorites-title" class="favorites-title" data-i18n="favoritesTitle">Your favorites</h2>
@@ -166,6 +177,17 @@
         <button id="shortcuts-close" class="ghost" type="button" data-shortcuts-close data-i18n="close">Close</button>
       </div>
       <dl id="shortcuts-list" class="shortcuts-list"></dl>
+    </div>
+  </div>
+
+  <div id="slo-dialog" class="detail" hidden>
+    <div class="detail-backdrop" data-slo-close></div>
+    <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="slo-dialog-title">
+      <div class="detail-head">
+        <h2 id="slo-dialog-title" class="detail-title" data-i18n="sloTitle">Reliability (SLO)</h2>
+        <button class="ghost" type="button" data-slo-close data-i18n="close">Close</button>
+      </div>
+      <div id="slo-dialog-body" class="detail-body"></div>
     </div>
   </div>
 

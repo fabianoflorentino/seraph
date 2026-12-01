@@ -50,6 +50,7 @@ make validate    # catalog validation only
 make catalog-inspect CATALOG_TARGET=example.com
 make catalog-audit
 make sync        # write site/static/data/state.json
+make slo         # freshness, collection health, and 24h availability
 make preview     # build the Hugo site, serve http://localhost:18742
 make test        # race + shuffle
 make coverage    # total coverage
@@ -61,6 +62,7 @@ The full stack is documented in [DEVELOPMENT.md](DEVELOPMENT.md). Without `make`
 ```bash
 go run ./cmd/seraph validate --catalog catalog/packs
 go run ./cmd/seraph sync --catalog catalog/packs
+go run ./cmd/seraph slo
 docker compose run --rm --no-deps site hugo --minify --gc
 python3 -m http.server -d site/public 18742
 ```
@@ -128,6 +130,8 @@ Precedence is **flag > environment > file > default**.
   backoff (1 min, doubling up to 1 h) before the job finally fails.
 - The dashboard shows an error banner when the snapshot cannot be fetched; it
   keeps the last rendered data.
+- Service level objectives: see [SLO.md](SLO.md) and run `seraph slo` to check
+  freshness and collection against the targets.
 
 ## Troubleshooting
 
