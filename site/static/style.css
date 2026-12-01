@@ -1945,3 +1945,44 @@ footer a {
   font: inherit;
   font-size: 0.78rem;
 }
+
+.detail:not([hidden]) .detail-backdrop,
+.palette:not([hidden]) .palette-backdrop {
+  animation: dialog-fade 180ms ease both;
+}
+
+.detail:not([hidden]) .detail-panel,
+.palette:not([hidden]) .palette-panel {
+  animation: dialog-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail:not([hidden]) .detail-backdrop,
+  .detail:not([hidden]) .detail-panel,
+  .palette:not([hidden]) .palette-backdrop,
+  .palette:not([hidden]) .palette-panel {
+    animation: none;
+  }
+}
