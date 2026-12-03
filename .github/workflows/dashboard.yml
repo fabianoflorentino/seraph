@@ -2,6 +2,15 @@ name: Dashboard
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_fresh_start:
+        description: "Start with empty SLO history when no previous snapshot exists"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
   schedule:
     # Fallback only: Cloudflare dispatches every five minutes.
     - cron: "*/15 * * * *"
@@ -44,15 +53,45 @@ jobs:
       - name: Validate catalog
         run: ./bin/seraph validate --catalog catalog/packs
       - name: Restore previous snapshot
+        env:
+          ALLOW_FRESH_START: ${{ github.event.inputs.allow_fresh_start || 'false' }}
         run: |
           mkdir -p site/static/data
           pages_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/state.json"
-          if curl -fsSL -H "Cache-Control: no-cache" "${pages_url}?ts=$(date +%s)" -o site/static/data/state.json; then
+          status=0
+          curl -fsSL --retry 4 --retry-delay 2 --retry-all-errors \
+            --connect-timeout 10 --max-time 20 \
+            -H "Cache-Control: no-cache" \
+            "${pages_url}?ts=$(date +%s)" \
+            -o site/static/data/state.json || status=$?
+
+          if [ "$status" -eq 0 ] && jq -e '.services | type == "array"' site/static/data/state.json >/dev/null 2>&1; then
             echo "restored previous snapshot for history"
-          else
-            rm -f site/static/data/state.json
-            echo "no previous snapshot; starting history fresh"
+            jq -r '"history days: \(.slo_history // [] | length) latest: \((.slo_history // [])[-1].date // "none")"' site/static/data/state.json
+            exit 0
           fi
+
+          rm -f site/static/data/state.json
+
+          if [ "$ALLOW_FRESH_START" = "true" ]; then
+            echo "starting history fresh (explicitly allowed)"
+            exit 0
+          fi
+
+          echo "::error::previous snapshot unavailable (curl status ${status}); refusing to reset SLO history"
+          exit 1
+      - name: Seed recovered SLO history
+        if: hashFiles('ops/slo-history-recovery.json') != ''
+        run: |
+          jq --slurpfile seed ops/slo-history-recovery.json '
+            .slo_history = (
+              ((.slo_history // []) as $current
+               | ($seed[0] | map(select(.date as $d | ($current | map(.date) | index($d)) | not))) + $current)
+              | sort_by(.date)
+            )
+          ' site/static/data/state.json > /tmp/state.json
+          mv /tmp/state.json site/static/data/state.json
+          jq -r '"seeded history days: \(.slo_history | length) latest: \(.slo_history[-1].date)"' site/static/data/state.json
       - name: Collect snapshot
         run: ./bin/seraph sync --catalog catalog/packs
       - name: Setup Hugo
