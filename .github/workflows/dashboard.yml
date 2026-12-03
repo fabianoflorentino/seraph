@@ -80,18 +80,6 @@ jobs:
 
           echo "::error::previous snapshot unavailable (curl status ${status}); refusing to reset SLO history"
           exit 1
-      - name: Seed recovered SLO history
-        if: hashFiles('ops/slo-history-recovery.json') != ''
-        run: |
-          jq --slurpfile seed ops/slo-history-recovery.json '
-            .slo_history = (
-              ((.slo_history // []) as $current
-               | ($seed[0] | map(select(.date as $d | ($current | map(.date) | index($d)) | not))) + $current)
-              | sort_by(.date)
-            )
-          ' site/static/data/state.json > /tmp/state.json
-          mv /tmp/state.json site/static/data/state.json
-          jq -r '"seeded history days: \(.slo_history | length) latest: \(.slo_history[-1].date)"' site/static/data/state.json
       - name: Collect snapshot
         run: ./bin/seraph sync --catalog catalog/packs
       - name: Setup Hugo
