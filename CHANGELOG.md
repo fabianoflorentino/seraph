@@ -92,6 +92,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cloud, AI, telecom, messaging, payments, ecommerce, streaming, and social
   (Fly.io, Upstash, Box, 1Password, Cohere, Groq, Mistral, Pinecone, ElevenLabs,
   Telnyx, Sinch, Bird, Coinbase, BigCommerce, Vimeo, Pinterest, and more).
+- Expanded the catalog to 100 services, adding the `banking` and `transport`
+  categories (PagBank, Cielo, EBANX, Pagar.me, Klarna, Wise, Uber, and more)
+  plus AI, cloud, ecommerce, and social status pages (Baseten, Writer,
+  Fireworks AI, Linode, Scaleway, CockroachDB, PlanetScale, Temporal, Airtable,
+  Etsy, Medium, and more).
 - Reliability (SLO) panel on the home page with current freshness and
   collection SLIs, rolling 30-day attainment, a daily trend, the error budget,
   and the 7-day attestation rule; `state.json` now carries a 30-day

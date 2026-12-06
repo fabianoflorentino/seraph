@@ -754,3 +754,253 @@ services:
     source:
       type: statuspage
       url: https://status.pinterest.com/api/v2/summary.json
+  - slug: baseten
+    name: Baseten
+    category: ai
+    official_url: https://baseten.co
+    status_url: https://status.baseten.co
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.baseten.co/api/v2/summary.json
+  - slug: fireworks-ai
+    name: Fireworks AI
+    category: ai
+    official_url: https://fireworks.ai
+    status_url: https://status.fireworks.ai
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.fireworks.ai/api/v2/summary.json
+  - slug: writer
+    name: Writer
+    category: ai
+    official_url: https://writer.com
+    status_url: https://status.writer.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.writer.com/api/v2/summary.json
+  - slug: grammarly
+    name: Grammarly
+    category: cloud
+    official_url: https://www.grammarly.com
+    status_url: https://status.grammarly.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.grammarly.com/api/v2/summary.json
+  - slug: linode
+    name: Linode
+    category: cloud
+    official_url: https://www.linode.com
+    status_url: https://status.linode.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.linode.com/api/v2/summary.json
+  - slug: scaleway
+    name: Scaleway
+    category: cloud
+    official_url: https://www.scaleway.com
+    status_url: https://status.scaleway.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.scaleway.com/api/v2/summary.json
+  - slug: cockroachlabs
+    name: CockroachDB
+    category: cloud
+    official_url: https://www.cockroachlabs.com
+    status_url: https://status.cockroachlabs.cloud
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.cockroachlabs.cloud/api/v2/summary.json
+  - slug: planetscale
+    name: PlanetScale
+    category: cloud
+    official_url: https://planetscale.com
+    status_url: https://www.planetscalestatus.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://www.planetscalestatus.com/api/v2/summary.json
+  - slug: temporal
+    name: Temporal
+    category: cloud
+    official_url: https://temporal.io
+    status_url: https://status.temporal.io
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.temporal.io/api/v2/summary.json
+  - slug: airtable
+    name: Airtable
+    category: cloud
+    official_url: https://airtable.com
+    status_url: https://status.airtable.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.airtable.com/api/v2/summary.json
+  - slug: pagbank
+    name: PagBank
+    category: banking
+    official_url: https://pagbank.com.br
+    status_url: https://status.pagbank.com.br
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.pagbank.com.br/api/v2/summary.json
+  - slug: cielo
+    name: Cielo
+    category: banking
+    official_url: https://www.cielo.com.br
+    status_url: https://status.cielo.com.br
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.cielo.com.br/api/v2/summary.json
+  - slug: retool
+    name: Retool
+    category: cloud
+    official_url: https://retool.com
+    status_url: https://status.retool.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.retool.com/api/v2/summary.json
+  - slug: mapbox
+    name: Mapbox
+    category: cloud
+    official_url: https://www.mapbox.com
+    status_url: https://status.mapbox.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.mapbox.com/api/v2/summary.json
+  - slug: ebanx
+    name: EBANX
+    category: payments
+    official_url: https://www.ebanx.com
+    status_url: https://status.ebanx.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.ebanx.com/api/v2/summary.json
+  - slug: pagarme
+    name: Pagar.me
+    category: payments
+    official_url: https://pagar.me
+    status_url: https://status.pagar.me
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.pagar.me/api/v2/summary.json
+  - slug: klarna
+    name: Klarna
+    category: payments
+    official_url: https://www.klarna.com
+    status_url: https://status.klarna.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.klarna.com/api/v2/summary.json
+  - slug: wise
+    name: Wise
+    category: payments
+    official_url: https://wise.com
+    status_url: https://status.wise.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.wise.com/api/v2/summary.json
+  - slug: etsy
+    name: Etsy
+    category: ecommerce
+    official_url: https://www.etsy.com
+    status_url: https://www.etsystatus.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://www.etsystatus.com/api/v2/summary.json
+  - slug: webflow
+    name: Webflow
+    category: cloud
+    official_url: https://webflow.com
+    status_url: https://status.webflow.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.webflow.com/api/v2/summary.json
+  - slug: uber
+    name: Uber
+    category: transport
+    official_url: https://www.uber.com
+    status_url: https://status.uber.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://uber.statuspage.io/api/v2/summary.json
+  - slug: monday
+    name: monday.com
+    category: cloud
+    official_url: https://monday.com
+    status_url: https://status.monday.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.monday.com/api/v2/summary.json
+  - slug: asaas
+    name: Asaas
+    category: payments
+    official_url: https://www.asaas.com
+    status_url: https://status.asaas.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.asaas.com/api/v2/summary.json
+  - slug: typeform
+    name: Typeform
+    category: cloud
+    official_url: https://www.typeform.com
+    status_url: https://status.typeform.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.typeform.com/api/v2/summary.json
+  - slug: medium
+    name: Medium
+    category: social
+    official_url: https://medium.com
+    status_url: https://status.medium.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.medium.com/api/v2/summary.json
