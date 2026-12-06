@@ -1487,6 +1487,17 @@ a.incident-summary:hover {
   border-bottom-color: currentColor;
 }
 
+a.incident-update-meta {
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(148, 163, 184, 0.4);
+}
+
+a.incident-update-meta:hover {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+
 .history {
   display: flex;
   gap: 2px;

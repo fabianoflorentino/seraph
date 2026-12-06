@@ -2248,8 +2248,14 @@
         const item = document.createElement("li");
         item.className = "incident-update";
 
-        const stamp = document.createElement("span");
+        const stamp = document.createElement(incident.url ? "a" : "span");
         stamp.className = "incident-update-meta";
+
+        if (incident.url) {
+          stamp.href = incident.url;
+          stamp.target = "_blank";
+          stamp.rel = "noopener noreferrer";
+        }
 
         const bits = [];
         if (update.at) {
