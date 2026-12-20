@@ -93,7 +93,7 @@ lefthook run pre-push
 
 ## 7. Toolchain Notes
 
-- Go 1.27.1, managed with `asdf` (`.tool-versions`). `golangci-lint` comes from
+- Go 1.27.5, managed with `asdf` (`.tool-versions`). `golangci-lint` comes from
   the asdf Go `GOBIN` with shims in `~/.asdf/shims`; hooks prefix `PATH`
   accordingly.
 - `golangci-lint` must be built with a toolchain compatible with the project Go
