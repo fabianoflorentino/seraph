@@ -117,6 +117,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal, with `preview/logs`, `preview/status`, and `preview/stop` targets.
 - The ember backdrop now spans the whole document instead of only the first
   viewport.
+- Unexpected HTTP errors on service cards now read like
+  `HTTP 403 Forbidden: the source blocks automated access` instead of the bare
+  `unexpected status 403`, with hints for `401`, `403`, `404`, and `429`.
 
 ### Fixed
 

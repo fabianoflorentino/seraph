@@ -22,7 +22,33 @@ type httpError struct {
 }
 
 func (e *httpError) Error() string {
-	return fmt.Sprintf("unexpected status %d", e.code)
+	status := http.StatusText(e.code)
+	if status == "" {
+		return fmt.Sprintf("HTTP %d", e.code)
+	}
+
+	if hint := httpStatusHint(e.code); hint != "" {
+		return fmt.Sprintf("HTTP %d %s: %s", e.code, status, hint)
+	}
+
+	return fmt.Sprintf("HTTP %d %s", e.code, status)
+}
+
+// httpStatusHint returns a short, actionable explanation for statuses the
+// dashboard treats as unexpected, so the error note reads clearly to operators.
+func httpStatusHint(code int) string {
+	switch code {
+	case http.StatusUnauthorized:
+		return "the source requires authentication"
+	case http.StatusForbidden:
+		return "the source blocks automated access"
+	case http.StatusNotFound:
+		return "the source endpoint was not found"
+	case http.StatusTooManyRequests:
+		return "the source rate-limited the request"
+	default:
+		return ""
+	}
 }
 
 type statuspageComponent struct {

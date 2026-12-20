@@ -251,6 +251,44 @@ func TestCollectorDoesNotRetryClientErrors(t *testing.T) {
 	}
 }
 
+func TestCollectorDescribesHTTPErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		code int
+		want string
+	}{
+		{name: "forbidden", code: http.StatusForbidden, want: "403 Forbidden: the source blocks automated access"},
+		{name: "unauthorized", code: http.StatusUnauthorized, want: "401 Unauthorized: the source requires authentication"},
+		{name: "not found", code: http.StatusNotFound, want: "404 Not Found: the source endpoint was not found"},
+		{name: "rate limited", code: http.StatusTooManyRequests, want: "429 Too Many Requests: the source rate-limited the request"},
+		{name: "server error", code: http.StatusBadGateway, want: "502 Bad Gateway"},
+		{name: "unknown code", code: 599, want: "HTTP 599"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(test.code)
+			}))
+			t.Cleanup(server.Close)
+
+			result := collectOne(t, service("cielo", server.URL, ""))
+
+			if result.Status != state.StatusUnknown {
+				t.Errorf("Status = %q, want unknown", result.Status)
+			}
+
+			if !strings.Contains(result.Error, test.want) {
+				t.Errorf("Error = %q, want it to contain %q", result.Error, test.want)
+			}
+		})
+	}
+}
+
 func TestCollectorHandlesInvalidPayloads(t *testing.T) {
 	t.Parallel()
 
