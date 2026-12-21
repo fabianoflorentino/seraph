@@ -172,6 +172,94 @@ func TestCollectorUsesComponentStatus(t *testing.T) {
 	}
 }
 
+func TestCollectorExcludesStatuspageComponents(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		exclude     []string
+		body        string
+		want        state.Status
+		wantSummary string
+	}{
+		{
+			name:    "retired region is ignored",
+			exclude: []string{"me-south-1"},
+			body: `{"status":{"indicator":"major"},"components":[
+				{"name":"AWS EC2 Health: me-south-1","status":"major_outage"},
+				{"name":"AWS EC2 Health: us-east-1","status":"operational"}
+			],"incidents":[
+				{"name":"Bahrain retired","impact":"major","status":"identified","started_at":"2026-03-02T00:00:00Z","components":[{"name":"AWS EC2 Health: me-south-1","status":"major_outage"}]}
+			]}`,
+			want: state.StatusOperational,
+		},
+		{
+			name:    "real incident outside the region is kept",
+			exclude: []string{"me-south-1"},
+			body: `{"status":{"indicator":"major"},"components":[
+				{"name":"AWS EC2 Health: me-south-1","status":"major_outage"},
+				{"name":"Cloud console","status":"operational"}
+			],"incidents":[
+				{"name":"Bahrain retired","impact":"major","status":"identified","started_at":"2026-03-02T00:00:00Z","components":[{"name":"AWS EC2 Health: me-south-1","status":"major_outage"}]},
+				{"name":"Snapshot corruption","impact":"major","status":"identified","started_at":"2026-12-17T00:00:00Z"}
+			]}`,
+			want:        state.StatusMajor,
+			wantSummary: "Snapshot corruption",
+		},
+		{
+			name:    "non-excluded outage still detected",
+			exclude: []string{"me-south-1"},
+			body: `{"status":{"indicator":"none"},"components":[
+				{"name":"AWS EC2 Health: me-south-1","status":"major_outage"},
+				{"name":"AWS EC2 Health: us-east-1","status":"major_outage"}
+			]}`,
+			want: state.StatusMajor,
+		},
+		{
+			name:    "maintenance indicator is preserved",
+			exclude: []string{"me-south-1"},
+			body: `{"status":{"indicator":"maintenance"},"components":[
+				{"name":"AWS EC2 Health: me-south-1","status":"major_outage"},
+				{"name":"AWS EC2 Health: us-east-1","status":"operational"}
+			]}`,
+			want: state.StatusDegraded,
+		},
+		{
+			name: "no exclusion falls back to the indicator",
+			body: `{"status":{"indicator":"major"},"components":[
+				{"name":"AWS EC2 Health: me-south-1","status":"major_outage"}
+			]}`,
+			want: state.StatusMajor,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := statusServer(t, test.body)
+			entry := service("elastic", server.URL, "")
+			entry.Source.ExcludeComponents = test.exclude
+
+			result := collectOne(t, entry)
+
+			if result.Status != test.want {
+				t.Errorf("Status = %q, want %q", result.Status, test.want)
+			}
+
+			if test.wantSummary != "" {
+				if result.Incident == nil {
+					t.Fatalf("Incident is nil, want %q", test.wantSummary)
+				}
+
+				if result.Incident.Summary != test.wantSummary {
+					t.Errorf("Incident.Summary = %q, want %q", result.Incident.Summary, test.wantSummary)
+				}
+			}
+		})
+	}
+}
+
 func TestCollectorRetriesServerErrors(t *testing.T) {
 	t.Parallel()
 

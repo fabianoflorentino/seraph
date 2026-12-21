@@ -102,11 +102,26 @@ Optional `component` scopes the status to one component name. Component states m
 `under_maintenance` → degraded; `major_outage` → major. A missing component or
 an unrecognized state yields `unknown` with an error note.
 
+Optional `exclude_components` lists substrings of component names to ignore when
+computing the overall status. It is for providers that leave a retired region or
+legacy component stuck at `major_outage`; matching components (and incidents
+that affect only them) are dropped before the overall status is derived, so they
+stop pinning the service to `major`. Real incidents outside the excluded set are
+still reported.
+
 ```yaml
 source:
   type: statuspage
   url: https://www.githubstatus.com/api/v2/summary.json
   component: GitHub
+```
+
+```yaml
+source:
+  type: statuspage
+  url: https://status.elastic.co/api/v2/summary.json
+  exclude_components:
+    - me-south-1
 ```
 
 ### `statusio`

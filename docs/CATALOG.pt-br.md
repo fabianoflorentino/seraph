@@ -102,11 +102,26 @@ mapeiam assim: `operational` → operacional; `degraded_performance`,
 `partial_outage` e `under_maintenance` → degradado; `major_outage` → queda.
 Componente ausente ou estado desconhecido gera `unknown` com nota de erro.
 
+O campo opcional `exclude_components` lista substrings de nomes de componentes a
+ignorar ao calcular o status geral. Serve para provedores que deixam uma região
+aposentada ou componente legado preso em `major_outage`; os componentes
+correspondentes (e incidentes que afetam apenas eles) são descartados antes de
+derivar o status geral, então deixam de prender o serviço em `queda`. Incidentes
+reais fora do conjunto excluído continuam sendo reportados.
+
 ```yaml
 source:
   type: statuspage
   url: https://www.githubstatus.com/api/v2/summary.json
   component: GitHub
+```
+
+```yaml
+source:
+  type: statuspage
+  url: https://status.elastic.co/api/v2/summary.json
+  exclude_components:
+    - me-south-1
 ```
 
 ### `statusio`

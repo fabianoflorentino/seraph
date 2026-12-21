@@ -99,6 +99,25 @@ func TestLoadValidJSONSource(t *testing.T) {
 	}
 }
 
+func TestLoadStatuspageExcludeComponents(t *testing.T) {
+	t.Parallel()
+
+	contents := strings.Replace(validPack,
+		"      url: https://www.githubstatus.com/api/v2/summary.json",
+		"      url: https://www.githubstatus.com/api/v2/summary.json\n      exclude_components:\n        - me-south-1",
+		1)
+
+	cat, err := loadOne(t, "global.yaml", contents)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	got := cat.Services[0].Source.ExcludeComponents
+	if len(got) != 1 || got[0] != "me-south-1" {
+		t.Errorf("ExcludeComponents = %v, want [me-south-1]", got)
+	}
+}
+
 func TestLoadSortsServices(t *testing.T) {
 	t.Parallel()
 
@@ -210,6 +229,11 @@ func TestLoadRejectsInvalidPack(t *testing.T) {
 			name:     "format on statuspage",
 			contents: strings.Replace(validPack, "type: statuspage", "type: statuspage\n      format: slack", 1),
 			fragment: "source.format",
+		},
+		{
+			name:     "exclude components on non-statuspage",
+			contents: strings.Replace(validPack, "type: statuspage", "type: probe\n      exclude_components:\n        - me-south-1", 1),
+			fragment: "source.exclude_components",
 		},
 		{
 			name:     "duplicate slug",

@@ -384,6 +384,8 @@ services:
     source:
       type: statuspage
       url: https://status.elastic.co/api/v2/summary.json
+      exclude_components:
+        - me-south-1
   - slug: snowflake
     name: Snowflake
     category: cloud

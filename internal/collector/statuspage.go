@@ -134,7 +134,7 @@ func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) 
 		return observation{}, fmt.Errorf("decode status page: %w", err)
 	}
 
-	status, incident, upcoming, err := parseStatuspage(summary, source.Component, c.now().UTC())
+	status, incident, upcoming, err := parseStatuspage(summary, source.Component, source.ExcludeComponents, c.now().UTC())
 	if err != nil {
 		return observation{}, err
 	}
@@ -142,8 +142,8 @@ func (c *Collector) fetchStatuspage(ctx context.Context, source catalog.Source) 
 	return observation{status: status, latency: latency, incident: incident, upcoming: upcoming}, nil
 }
 
-func parseStatuspage(summary statuspageSummary, component string, now time.Time) (state.Status, *state.Incident, []state.Maintenance, error) {
-	status, err := statuspageStatus(summary, component)
+func parseStatuspage(summary statuspageSummary, component string, exclude []string, now time.Time) (state.Status, *state.Incident, []state.Maintenance, error) {
+	status, err := statuspageStatus(summary, component, exclude)
 	if err != nil {
 		return state.StatusUnknown, nil, nil, err
 	}
@@ -159,14 +159,14 @@ func parseStatuspage(summary statuspageSummary, component string, now time.Time)
 		return status, currentMaintenance(summary.ScheduledMaintenances, now), upcoming, nil
 	}
 
-	if incident := currentIncident(summary.Incidents); incident != nil {
+	if incident := currentIncident(summary.Incidents, exclude); incident != nil {
 		return status, incident, upcoming, nil
 	}
 
 	return status, currentMaintenance(summary.ScheduledMaintenances, now), upcoming, nil
 }
 
-func statuspageStatus(summary statuspageSummary, component string) (state.Status, error) {
+func statuspageStatus(summary statuspageSummary, component string, exclude []string) (state.Status, error) {
 	if name := strings.TrimSpace(component); name != "" {
 		for _, candidate := range summary.Components {
 			if candidate.Name == name {
@@ -175,6 +175,10 @@ func statuspageStatus(summary statuspageSummary, component string) (state.Status
 		}
 
 		return state.StatusUnknown, fmt.Errorf("component %q not found", name)
+	}
+
+	if len(exclude) > 0 {
+		return effectiveStatus(summary, exclude)
 	}
 
 	indicator := strings.ToLower(strings.TrimSpace(summary.Status.Indicator))
@@ -195,15 +199,97 @@ func statuspageStatus(summary statuspageSummary, component string) (state.Status
 	}
 }
 
+// effectiveStatus recomputes the overall status from components and incidents,
+// ignoring components whose name matches an exclude pattern and incidents that
+// affect only those components. It lets a retired region that a provider leaves
+// stuck at major_outage stop pinning the whole service to major.
+func effectiveStatus(summary statuspageSummary, exclude []string) (state.Status, error) {
+	worst := state.StatusOperational
+
+	for _, component := range summary.Components {
+		if matchesAny(component.Name, exclude) {
+			continue
+		}
+
+		status, err := componentStatus(component.Status)
+		if err != nil {
+			return state.StatusUnknown, err
+		}
+
+		if statusRank(status) > statusRank(worst) {
+			worst = status
+		}
+	}
+
+	for _, incident := range summary.Incidents {
+		if isResolved(incident) || incidentExclusivelyExcluded(incident, exclude) {
+			continue
+		}
+
+		if status := impactStatus(incident.Impact); statusRank(status) > statusRank(worst) {
+			worst = status
+		}
+	}
+
+	// A maintenance indicator is global, not tied to a retired region, so it is
+	// preserved even when the remaining components are all operational.
+	if worst == state.StatusOperational &&
+		strings.EqualFold(strings.TrimSpace(summary.Status.Indicator), "maintenance") {
+		return state.StatusDegraded, nil
+	}
+
+	return worst, nil
+}
+
+// impactStatus maps an incident impact to the dashboard status it implies.
+func impactStatus(impact string) state.Status {
+	switch strings.ToLower(strings.TrimSpace(impact)) {
+	case "minor":
+		return state.StatusDegraded
+	case "major", "critical":
+		return state.StatusMajor
+	default:
+		return state.StatusOperational
+	}
+}
+
+// matchesAny reports whether name contains any exclude pattern.
+func matchesAny(name string, exclude []string) bool {
+	for _, pattern := range exclude {
+		if strings.Contains(name, pattern) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// incidentExclusivelyExcluded reports whether an incident lists components and
+// every one of them is excluded, so the incident can be attributed only to
+// ignored components. An incident without component scope is never excluded.
+func incidentExclusivelyExcluded(incident statuspageIncident, exclude []string) bool {
+	if len(incident.Components) == 0 {
+		return false
+	}
+
+	for _, component := range incident.Components {
+		if !matchesAny(component.Name, exclude) {
+			return false
+		}
+	}
+
+	return true
+}
+
 // currentIncident picks the active incident that best explains the current
 // status: the most severe impact, breaking ties by the earliest start so the
 // dashboard reports the longest-running problem at that severity.
-func currentIncident(incidents []statuspageIncident) *state.Incident {
+func currentIncident(incidents []statuspageIncident, exclude []string) *state.Incident {
 	best := -1
 	bestRank := 0
 
 	for index, incident := range incidents {
-		if isResolved(incident) {
+		if isResolved(incident) || incidentExclusivelyExcluded(incident, exclude) {
 			continue
 		}
 

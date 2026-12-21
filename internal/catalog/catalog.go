@@ -122,10 +122,11 @@ const (
 
 // Source points at the endpoint used to observe a service.
 type Source struct {
-	Type      SourceType `yaml:"type"`
-	URL       string     `yaml:"url"`
-	Component string     `yaml:"component,omitempty"`
-	Format    string     `yaml:"format,omitempty"`
+	Type              SourceType `yaml:"type"`
+	URL               string     `yaml:"url"`
+	Component         string     `yaml:"component,omitempty"`
+	Format            string     `yaml:"format,omitempty"`
+	ExcludeComponents []string   `yaml:"exclude_components,omitempty"`
 }
 
 // Service is one monitored service entry in a catalog pack.
@@ -326,6 +327,10 @@ func (s Service) validate() []error {
 		}
 	} else if s.Source.Format != "" {
 		add("source.format", "is only used by json sources")
+	}
+
+	if len(s.Source.ExcludeComponents) > 0 && s.Source.Type != SourceStatuspage {
+		add("source.exclude_components", "is only used by statuspage sources")
 	}
 
 	if len(errs) > 0 {

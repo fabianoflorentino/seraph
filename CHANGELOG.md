@@ -104,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `seraph slo` to report snapshot freshness, collection health, and
   24-hour service availability against the documented SLOs, plus bilingual
   `docs/SLO.md` and `docs/SLO.pt-br.md`.
+- `statuspage` sources now accept `exclude_components` to ignore retired regions
+  or legacy components a provider leaves stuck at `major_outage`, so they no
+  longer pin a service to `major`.
 
 ### Changed
 
@@ -124,6 +127,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `403`, with six banks whose Statuspages are actually readable — Brex, Cash
   App, Chime, Mercury, Monzo, and Robinhood — bringing the `banking` category to
   seven services and the catalog to 105.
+- Elastic Cloud now excludes the retired AWS Bahrain (`me-south-1`) region,
+  which had been reporting `major_outage` indefinitely and pinning the service
+  to `major`.
 
 ### Fixed
 
