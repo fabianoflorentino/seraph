@@ -864,16 +864,66 @@ services:
     source:
       type: statuspage
       url: https://status.pagbank.com.br/api/v2/summary.json
-  - slug: cielo
-    name: Cielo
+  - slug: brex
+    name: Brex
     category: banking
-    official_url: https://www.cielo.com.br
-    status_url: https://status.cielo.com.br
+    official_url: https://www.brex.com
+    status_url: https://status.brex.com
     regions:
       global: primary
     source:
       type: statuspage
-      url: https://status.cielo.com.br/api/v2/summary.json
+      url: https://status.brex.com/api/v2/summary.json
+  - slug: cash-app
+    name: Cash App
+    category: banking
+    official_url: https://cash.app
+    status_url: https://status.cash.app
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.cash.app/api/v2/summary.json
+  - slug: chime
+    name: Chime
+    category: banking
+    official_url: https://www.chime.com
+    status_url: https://status.chime.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.chime.com/api/v2/summary.json
+  - slug: mercury
+    name: Mercury
+    category: banking
+    official_url: https://mercury.com
+    status_url: https://status.mercury.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.mercury.com/api/v2/summary.json
+  - slug: monzo
+    name: Monzo
+    category: banking
+    official_url: https://monzo.com
+    status_url: https://status.monzo.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://monzo.statuspage.io/api/v2/summary.json
+  - slug: robinhood
+    name: Robinhood
+    category: banking
+    official_url: https://robinhood.com
+    status_url: https://status.robinhood.com
+    regions:
+      global: primary
+    source:
+      type: statuspage
+      url: https://status.robinhood.com/api/v2/summary.json
   - slug: retool
     name: Retool
     category: cloud

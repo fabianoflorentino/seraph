@@ -54,7 +54,7 @@ care about. seraph inverts that:
 `seraph sync` reads Atlassian Statuspage documents, status.io documents,
 service-specific JSON endpoints, and RSS feeds concurrently, retries transient
 failures, and fails soft per service. It merges the previous snapshot so the
-dashboard can show a 24-hour availability ranking. The catalog has 100 services
+dashboard can show a 24-hour availability ranking. The catalog has 105 services
 across cloud, AI, social, streaming, gaming, ecommerce, payments, banking,
 transport, messaging, and telecom, including AWS and Google Cloud. Services without a status page can be probed
 directly on an official health endpoint, recording reachability and latency.

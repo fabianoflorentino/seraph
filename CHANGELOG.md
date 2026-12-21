@@ -120,6 +120,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unexpected HTTP errors on service cards now read like
   `HTTP 403 Forbidden: the source blocks automated access` instead of the bare
   `unexpected status 403`, with hints for `401`, `403`, `404`, and `429`.
+- Replaced Cielo's status source, which is Akamai-blocked and always answers
+  `403`, with six banks whose Statuspages are actually readable — Brex, Cash
+  App, Chime, Mercury, Monzo, and Robinhood — bringing the `banking` category to
+  seven services and the catalog to 105.
 
 ### Fixed
 
