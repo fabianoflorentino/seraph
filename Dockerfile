@@ -17,7 +17,7 @@ COPY internal ./internal
 
 RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/seraph ./cmd/seraph
 
-FROM --platform=$BUILDPLATFORM hugomods/hugo:0.158.0 AS site
+FROM --platform=$BUILDPLATFORM hugomods/hugo:0.173.0 AS site
 
 ARG HUGO_BASEURL=http://seraph.localhost/
 WORKDIR /src
