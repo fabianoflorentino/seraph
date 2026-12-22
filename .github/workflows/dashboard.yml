@@ -85,7 +85,7 @@ jobs:
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: "0.158.0"
+          hugo-version: 0.173.0
       - name: Build site
         run: hugo --source site --minify --gc --cleanDestinationDir
       - uses: actions/upload-pages-artifact@v5

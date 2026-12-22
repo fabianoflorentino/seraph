@@ -1,5 +1,5 @@
 baseURL = "https://seraph.fabianoflorentino.dev/"
-languageCode = "en"
+locale = "en"
 title = "seraph"
 
 # The dashboard is a single page plus static assets; none of these kinds apply.
